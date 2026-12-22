@@ -12,9 +12,36 @@ function normalizeBasePath(raw?: string): string {
   return withLeading.endsWith('/') ? withLeading : `${withLeading}/`;
 }
 
-function githubPagesFallbackPlugin() {
+function localLeafAssetsPlugin() {
+  const rootNodeModules = path.resolve(import.meta.dirname, '../../node_modules');
+  const publicTessDir = path.resolve(import.meta.dirname, 'public/tesseract');
+
+  const filesToCopy: Array<[string, string]> = [
+    [path.join(rootNodeModules, 'tesseract.js/dist/worker.min.js'), 'worker.min.js'],
+    [
+      path.join(rootNodeModules, 'tesseract.js-core/tesseract-core-lstm.wasm.js'),
+      'tesseract-core-lstm.wasm.js',
+    ],
+    [
+      path.join(rootNodeModules, 'tesseract.js-core/tesseract-core-simd-lstm.wasm.js'),
+      'tesseract-core-simd-lstm.wasm.js',
+    ],
+    [
+      path.join(rootNodeModules, '@tesseract.js-data/eng/4.0.0/eng.traineddata.gz'),
+      'eng.traineddata.gz',
+    ],
+  ];
+
   return {
-    name: 'localpdf-github-pages-fallback',
+    name: 'localleaf-assets-and-pages-fallback',
+    buildStart() {
+      fs.mkdirSync(publicTessDir, { recursive: true });
+      for (const [src, destName] of filesToCopy) {
+        if (fs.existsSync(src)) {
+          fs.copyFileSync(src, path.join(publicTessDir, destName));
+        }
+      }
+    },
     closeBundle() {
       const distDir = path.resolve(import.meta.dirname, 'dist');
       const indexHtml = path.join(distDir, 'index.html');
@@ -34,7 +61,7 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
-      githubPagesFallbackPlugin(),
+      localLeafAssetsPlugin(),
       VitePWA({
         strategies: 'injectManifest',
         srcDir: 'src',
@@ -42,10 +69,10 @@ export default defineConfig(() => {
         registerType: 'autoUpdate',
         injectRegister: 'auto',
         manifest: {
-          name: 'LocalPDF — Zero-Data PDF Suite',
-          short_name: 'LocalPDF',
+          name: 'LocalLeaf — Zero-Data PDF Suite',
+          short_name: 'LocalLeaf',
           description:
-            '100% client-side, zero-database PDF toolkit: Lock, Unlock, Merge, Split, Organize, Convert, and Automate locally.',
+            '100% client-side, zero-database PDF toolkit: Lock, Unlock, Merge, Split, Compress, OCR, Edit, Redact, Sign, and Convert locally.',
           theme_color: '#dc2626',
           background_color: '#0b1120',
           display: 'standalone',
@@ -61,7 +88,7 @@ export default defineConfig(() => {
           ],
         },
         injectManifest: {
-          maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
+          maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,wasm,mjs}'],
         },
       }),

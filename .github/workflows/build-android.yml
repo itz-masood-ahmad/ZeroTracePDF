@@ -61,7 +61,7 @@ jobs:
         if: steps.check.outputs.exists == 'true' && !startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@v4
         with:
-          name: localpdf-debug-apk
+          name: localleaf-debug-apk
           path: apps/android/app/build/outputs/apk/debug/*.apk
           retention-days: 14
 

@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Lock, LockOpen, Moon, ShieldCheck, Sun, Workflow } from 'lucide-react';
+import { Eraser, EyeOff, Lock, LockOpen, Moon, ShieldCheck, Sun, Workflow } from 'lucide-react';
+import { isNativeAndroidApp, toggleNativeSecureScreen } from '../lib/android-bridge.js';
 
 interface LayoutProps {
   darkMode: boolean;
@@ -11,6 +12,14 @@ interface LayoutProps {
 export function Layout({ darkMode, onToggleDark, children }: LayoutProps) {
   const location = useLocation();
   const isIsolated = typeof window !== 'undefined' && window.crossOriginIsolated;
+  const onAndroid = isNativeAndroidApp();
+  const [secureScreen, setSecureScreen] = useState(false);
+
+  const handleToggleSecureScreen = async () => {
+    const next = !secureScreen;
+    const applied = await toggleNativeSecureScreen(next);
+    setSecureScreen(applied);
+  };
 
   const navLinkClass = (path: string) =>
     `inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition ${
@@ -25,11 +34,11 @@ export function Layout({ darkMode, onToggleDark, children }: LayoutProps) {
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-6">
             <Link to="/" className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-rose-500 to-red-700 font-extrabold text-white shadow-sm">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-700 font-extrabold text-white shadow-sm">
                 PDF
               </span>
               <div>
-                <span className="text-lg font-bold tracking-tight">LocalPDF</span>
+                <span className="text-lg font-bold tracking-tight">LocalLeaf</span>
                 <span className="ml-2 hidden rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 sm:inline-block dark:text-emerald-400">
                   Zero-DB • Free
                 </span>
@@ -53,15 +62,15 @@ export function Layout({ darkMode, onToggleDark, children }: LayoutProps) {
                 Workflows
               </Link>
               <Link to="/privacy" className={navLinkClass('/privacy')}>
-                Zero-Data Proof
+                Security Proof
               </Link>
             </nav>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             <Link
               to="/privacy"
-              title="All files stay in volatile browser memory — zero uploads, zero database"
+              title="All files stay in volatile memory — zero uploads, zero database"
               className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300"
             >
               <ShieldCheck className="h-3.5 w-3.5" />
@@ -70,6 +79,32 @@ export function Layout({ darkMode, onToggleDark, children }: LayoutProps) {
                 • {isIsolated ? 'WASM Isolated' : 'Offline Ready'}
               </span>
             </Link>
+
+            {onAndroid && (
+              <button
+                type="button"
+                onClick={() => void handleToggleSecureScreen()}
+                title="Toggle Android FLAG_SECURE screen-capture & screenshot blocking"
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+                  secureScreen
+                    ? 'border-emerald-500 bg-emerald-600 text-white'
+                    : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300'
+                }`}
+              >
+                <EyeOff className="h-3.5 w-3.5" />
+                <span>{secureScreen ? 'Screen Protected' : 'Screen Guard'}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              title="Reload app to flush all active JavaScript & WebAssembly memory"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-rose-50 hover:text-rose-600 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-rose-950/40"
+            >
+              <Eraser className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Wipe RAM</span>
+            </button>
 
             <button
               type="button"
@@ -88,16 +123,37 @@ export function Layout({ darkMode, onToggleDark, children }: LayoutProps) {
       <footer className="border-t border-slate-200 bg-white/60 py-6 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-400">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-4 sm:flex-row sm:px-6">
           <p>
-            <strong>LocalPDF</strong> — Free, zero-database client-side PDF &amp; Android suite.
+            <strong>LocalLeaf</strong> — Free, zero-database client-side PDF &amp; Android suite.
             Files never leave your device.
           </p>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-4">
             <Link to="/privacy" className="hover:text-slate-900 dark:hover:text-slate-200">
-              Privacy Architecture
+              Security &amp; Privacy
             </Link>
-            <Link to="/tools/workflows" className="hover:text-slate-900 dark:hover:text-slate-200">
-              Workflows
-            </Link>
+            <a
+              href="https://github.com/itz-masood-ahmad/LocalLeaf"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-slate-900 dark:hover:text-slate-200"
+            >
+              GitHub Repo
+            </a>
+            <a
+              href="https://github.com/itz-masood-ahmad/LocalLeaf/issues/new/choose"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-slate-900 dark:hover:text-slate-200"
+            >
+              Issues &amp; Feedback
+            </a>
+            <a
+              href="https://github.com/itz-masood-ahmad/LocalLeaf/pulls"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-slate-900 dark:hover:text-slate-200"
+            >
+              Pull Requests
+            </a>
           </div>
         </div>
       </footer>

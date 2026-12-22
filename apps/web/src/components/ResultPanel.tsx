@@ -1,5 +1,5 @@
 import { Archive, CheckCircle2, Download, RotateCcw } from 'lucide-react';
-import type { PdfOutputFile } from '@localpdf/pdf-core';
+import { wipeByteBuffer, type PdfOutputFile } from '@localpdf/pdf-core';
 import { formatBytes, triggerLocalDownload } from '../lib/pdf-client.js';
 
 interface ResultPanelProps {
@@ -10,6 +10,11 @@ interface ResultPanelProps {
 
 export function ResultPanel({ outputs, onDownloadZip, onReset }: ResultPanelProps) {
   if (outputs.length === 0) return null;
+
+  const handleResetAndWipe = () => {
+    outputs.forEach((out) => wipeByteBuffer(out.bytes));
+    onReset();
+  };
 
   return (
     <div className="rounded-2xl border border-emerald-500/30 bg-emerald-50/70 p-5 dark:border-emerald-500/25 dark:bg-emerald-950/20">
@@ -40,11 +45,11 @@ export function ResultPanel({ outputs, onDownloadZip, onReset }: ResultPanelProp
           )}
           <button
             type="button"
-            onClick={onReset}
+            onClick={handleResetAndWipe}
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            New Task
+            Wipe &amp; New Task
           </button>
         </div>
       </div>
