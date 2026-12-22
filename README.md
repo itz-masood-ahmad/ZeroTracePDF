@@ -134,7 +134,7 @@ npm run test:e2e
 npm run cap:sync
 ```
 
-Then build locally via Android Studio (`npx cap open android`), Gradle (`cd apps/android && .\gradlew.bat assembleDebug` on Windows or `./gradlew assembleDebug` on macOS/Linux), or let GitHub Actions build `zerotracepdf-debug-apk` automatically on pushes to `develop`.
+Then build locally via Android Studio (`npx cap open android`), Gradle (`cd apps/android && .\gradlew.bat assembleDebug` on Windows or `./gradlew assembleDebug` on macOS/Linux), or download pre-built APKs + `SHA256SUMS.txt` directly from [GitHub Releases](https://github.com/itz-masood-ahmad/ZeroTracePDF/releases) (`ZeroTracePDF-android.apk` publishes automatically on `main`, and signed release APK/AAB files publish on `v*.*.*` tags).
 
 ---
 

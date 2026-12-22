@@ -58,6 +58,8 @@ export function ResultPanel({ outputs, onDownloadZip, onReset }: ResultPanelProp
       const status = await shareOutputFile(out);
       if (status === 'shared') {
         setActionNotice(`Shared "${out.name}" cleanly without saving to Downloads.`);
+      } else if (status === 'cancelled') {
+        setActionNotice('Share canceled.');
       } else if (status === 'unsupported') {
         setActionNotice(
           'Direct file sharing is not supported by this browser — use "View Here", "Open Tab", or "Download" instead.',
@@ -107,7 +109,10 @@ export function ResultPanel({ outputs, onDownloadZip, onReset }: ResultPanelProp
       </div>
 
       {actionNotice && (
-        <p className="mt-3 rounded-lg border border-emerald-500/25 bg-white/80 px-3 py-2 text-xs text-slate-700 dark:bg-slate-900/80 dark:text-slate-300">
+        <p
+          role="status"
+          className="mt-3 rounded-lg border border-emerald-500/25 bg-white/80 px-3 py-2 text-xs text-slate-700 dark:bg-slate-900/80 dark:text-slate-300"
+        >
           {actionNotice}
         </p>
       )}

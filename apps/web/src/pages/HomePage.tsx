@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Lock, LockOpen, Search, ShieldCheck, Smartphone, Sparkles } from 'lucide-react';
 import { CATEGORY_LABELS, TOOL_CATALOG, type ToolCategory } from '@localpdf/pdf-core';
+import { isNativeAndroidApp } from '../lib/android-bridge.js';
 import { getCategoryBadgeClass, ToolIcon } from '../lib/tool-icons.js';
 
 const CATEGORIES: Array<{ id: 'all' | ToolCategory; label: string }> = [
@@ -18,6 +19,7 @@ const CATEGORIES: Array<{ id: 'all' | ToolCategory; label: string }> = [
 export function HomePage() {
   const [search, setSearch] = useState('');
   const [activeCategory, setActiveCategory] = useState<'all' | ToolCategory>('all');
+  const onAndroid = isNativeAndroidApp();
 
   const readyCount = useMemo(() => TOOL_CATALOG.filter((t) => t.status === 'ready').length, []);
 
@@ -75,6 +77,17 @@ export function HomePage() {
             >
               Merge PDFs
             </Link>
+            {!onAndroid && (
+              <a
+                href="https://github.com/itz-masood-ahmad/ZeroTracePDF/releases/download/android-latest/ZeroTracePDF-android.apk"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-2.5 text-sm font-semibold text-emerald-800 shadow-sm transition hover:bg-emerald-500/20 dark:border-emerald-500/30 dark:text-emerald-300"
+              >
+                <Smartphone className="h-4 w-4" />
+                Download Android APK
+              </a>
+            )}
           </div>
         </div>
 
@@ -94,7 +107,17 @@ export function HomePage() {
           </div>
           <div className="flex items-center gap-2">
             <Smartphone className="h-4 w-4 text-sky-500" />
-            <span>PWA Offline + Capacitor Android App Ready</span>
+            <span>
+              PWA Offline +{' '}
+              <a
+                href="https://github.com/itz-masood-ahmad/ZeroTracePDF/releases"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline decoration-slate-400 underline-offset-2 hover:text-slate-900 dark:hover:text-slate-200"
+              >
+                Android Releases &amp; SHA-256
+              </a>
+            </span>
           </div>
         </div>
       </section>
