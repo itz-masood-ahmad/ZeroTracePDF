@@ -603,12 +603,12 @@ export async function convertPdfToPdfa(
   const part = options.conformance === '1b' ? '1' : '2';
   const nowIso = new Date().toISOString();
   const title = (options.title || stripPdfExtension(file.name)).replace(/[<>&]/g, '');
-  const author = (options.author || 'LocalLeaf Archiver').replace(/[<>&]/g, '');
+  const author = (options.author || 'ZeroTracePDF Archiver').replace(/[<>&]/g, '');
 
   doc.setTitle(title);
   doc.setAuthor(author);
-  doc.setProducer('LocalLeaf PDF/A Converter');
-  doc.setCreator('LocalLeaf');
+  doc.setProducer('ZeroTracePDF PDF/A Converter');
+  doc.setCreator('ZeroTracePDF');
   doc.setCreationDate(new Date());
   doc.setModificationDate(new Date());
 

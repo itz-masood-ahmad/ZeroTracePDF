@@ -165,6 +165,7 @@ export function CompressPdfPanel({ files, onComplete }: ToolPanelProps) {
 }
 
 export function OcrPdfPanel({ files, onComplete }: ToolPanelProps) {
+  const [customLangFile, setCustomLangFile] = useState<File | null>(null);
   const [extractedText, setExtractedText] = useState('');
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -180,10 +181,17 @@ export function OcrPdfPanel({ files, onComplete }: ToolPanelProps) {
 
     try {
       const input = await fileToPdfInput(files[0]);
-      const ocrPages = await runLocalTesseractOcr(input.bytes, (p, msg) => {
-        setProgress(p);
-        setStatusMessage(msg);
-      });
+      const customLangBytes = customLangFile
+        ? new Uint8Array(await customLangFile.arrayBuffer())
+        : undefined;
+      const ocrPages = await runLocalTesseractOcr(
+        input.bytes,
+        (p, msg) => {
+          setProgress(p);
+          setStatusMessage(msg);
+        },
+        customLangBytes,
+      );
 
       const res = await runPdfWorkerTask((api, wrapProgress) =>
         api.embedOcrTextLayer(
@@ -210,12 +218,26 @@ export function OcrPdfPanel({ files, onComplete }: ToolPanelProps) {
       <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
         <div className="mb-2 flex items-center gap-2">
           <ScanLine className="h-4 w-4 text-teal-600" />
-          <h2 className="text-sm font-semibold">100% Offline Tesseract WASM OCR (English)</h2>
+          <h2 className="text-sm font-semibold">100% Offline Tesseract WASM OCR</h2>
         </div>
         <p className="text-xs text-slate-500 dark:text-slate-400">
-          OCR engine and trained English model run straight from your local app bundle with zero
-          external CDN requests, embedding an invisible selectable text layer over scanned pages.
+          OCR engine and bundled English model run offline with zero CDN calls. Optionally load any
+          local Tesseract <code>.traineddata</code> or <code>.traineddata.gz</code> file for 100+
+          languages privately:
         </p>
+
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-xs">
+          <input
+            type="file"
+            accept=".traineddata,.gz"
+            onChange={(e) => setCustomLangFile(e.target.files?.[0] ?? null)}
+            className="text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-slate-900 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-white dark:file:bg-rose-600"
+          />
+          <span className="text-slate-500 dark:text-slate-400">
+            Active model:{' '}
+            <strong>{customLangFile ? customLangFile.name : 'Bundled English (eng)'}</strong>
+          </span>
+        </div>
 
         {extractedText && (
           <div className="mt-4 space-y-2 border-t border-slate-200 pt-3 dark:border-slate-800">

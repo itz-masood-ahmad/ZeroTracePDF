@@ -64,7 +64,7 @@ export async function mergePdfs(
   };
 }
 
-/** Splits a single PDF by custom ranges, every N pages, or into single-page PDFs. */
+/** Splits a single PDF by custom ranges, every N pages, every page, or target max MB size. */
 export async function splitPdf(
   file: PdfInputFile,
   options: SplitOptions,
@@ -74,6 +74,86 @@ export async function splitPdf(
   const sourceDoc = await loadPdfSafely(file.bytes, file.name);
   const totalPages = sourceDoc.getPageCount();
   const baseName = stripPdfExtension(file.name);
+
+  if (options.mode === 'by-size') {
+    const maxBytes = Math.floor(options.maxSizeMb * 1024 * 1024);
+    if (!Number.isFinite(maxBytes) || maxBytes < 10 * 1024) {
+      throw new Error('Target split size must be at least 0.05 MB (50 KB).');
+    }
+
+    const outputs: PdfOutputFile[] = [];
+    let cursor = 0;
+
+    while (cursor < totalPages) {
+      let endIdx = cursor;
+      let bestBytes = await assemblePagesIntoNewPdf([{ sourceDoc, pageIndex: cursor }]);
+
+      if (bestBytes.byteLength > maxBytes) {
+        // Single page alone already exceeds maxBytes; emit it cleanly rather than looping
+        outputs.push({
+          name: `${baseName}-part-${outputs.length + 1}-page-${cursor + 1}.pdf`,
+          bytes: bestBytes,
+          mimeType: 'application/pdf',
+          pageCount: 1,
+        });
+        cursor += 1;
+        onProgress?.(
+          15 + Math.round((cursor / totalPages) * 85),
+          `Packed ${cursor} of ${totalPages} pages...`,
+        );
+        continue;
+      }
+
+      // Exponentially expand then binary-search maximum page run fitting <= maxBytes
+      let step = 1;
+      while (cursor + step < totalPages) {
+        const candidateEnd = Math.min(totalPages - 1, cursor + step);
+        const specs: PageCopySpec[] = [];
+        for (let p = cursor; p <= candidateEnd; p++) specs.push({ sourceDoc, pageIndex: p });
+        const candidateBytes = await assemblePagesIntoNewPdf(specs);
+        if (candidateBytes.byteLength <= maxBytes) {
+          endIdx = candidateEnd;
+          bestBytes = candidateBytes;
+          if (candidateEnd === totalPages - 1) break;
+          step *= 2;
+        } else {
+          break;
+        }
+      }
+
+      let low = endIdx + 1;
+      let high = Math.min(totalPages - 1, cursor + step - 1);
+      while (low <= high) {
+        const mid = Math.floor((low + high) / 2);
+        const specs: PageCopySpec[] = [];
+        for (let p = cursor; p <= mid; p++) specs.push({ sourceDoc, pageIndex: p });
+        const candidateBytes = await assemblePagesIntoNewPdf(specs);
+        if (candidateBytes.byteLength <= maxBytes) {
+          endIdx = mid;
+          bestBytes = candidateBytes;
+          low = mid + 1;
+        } else {
+          high = mid - 1;
+        }
+      }
+
+      const firstPage = cursor + 1;
+      const lastPage = endIdx + 1;
+      outputs.push({
+        name: `${baseName}-part-${outputs.length + 1}-pages-${firstPage}-${lastPage}.pdf`,
+        bytes: bestBytes,
+        mimeType: 'application/pdf',
+        pageCount: endIdx - cursor + 1,
+      });
+      cursor = endIdx + 1;
+      onProgress?.(
+        15 + Math.round((cursor / totalPages) * 85),
+        `Packed ${cursor} of ${totalPages} pages...`,
+      );
+    }
+
+    return outputs;
+  }
 
   let groups: number[][];
   if (options.mode === 'ranges') {

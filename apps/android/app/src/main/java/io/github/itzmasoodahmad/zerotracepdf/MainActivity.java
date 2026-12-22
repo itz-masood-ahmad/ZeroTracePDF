@@ -1,4 +1,4 @@
-package io.github.itzmasoodahmad.localleaf;
+package io.github.itzmasoodahmad.zerotracepdf;
 
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;
@@ -9,7 +9,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        registerPlugin(LocalLeafNativePlugin.class);
+        registerPlugin(ZeroTraceNativePlugin.class);
         super.onCreate(savedInstanceState);
         PDFBoxResourceLoader.init(getApplicationContext());
         EdgeToEdge.enable(this);

@@ -63,6 +63,10 @@ export type SplitOptions =
     }
   | {
       mode: 'all-pages';
+    }
+  | {
+      mode: 'by-size';
+      maxSizeMb: number;
     };
 
 export interface RemovePagesOptions {
@@ -288,6 +292,63 @@ export interface OfficeToPdfOptions {
   marginPt: number;
 }
 
+export interface MetadataFields {
+  title: string;
+  author: string;
+  subject: string;
+  keywords: string;
+  creator: string;
+  producer: string;
+}
+
+export interface MetadataInspectResult {
+  fields: MetadataFields;
+  creationDate: string;
+  modificationDate: string;
+  hasXmpMetadata: boolean;
+  pageCount: number;
+}
+
+export type MetadataScrubOptions =
+  | {
+      mode: 'scrub';
+      deepRewrite?: boolean;
+    }
+  | {
+      mode: 'edit';
+      fields: MetadataFields;
+    };
+
+export interface BatesNumberingOptions {
+  prefix: string;
+  suffix: string;
+  startNumber: number;
+  digits: number;
+  topLeft?: string;
+  topCenter?: string;
+  topRight?: string;
+  bottomLeft?: string;
+  bottomCenter?: string;
+  bottomRight?: string;
+  fontSize: number;
+  margin: number;
+  colorHex: string;
+  opacity: number;
+  pages?: number[];
+}
+
+export interface NupImpositionOptions {
+  mode: '2-up' | '4-up' | '6-up' | 'booklet';
+  pageSize: 'a4' | 'letter';
+  marginPt: number;
+  drawBorders?: boolean;
+}
+
+export interface FlattenPdfOptions {
+  mode: 'acroform' | 'visual';
+  stripScripts?: boolean;
+}
+
 export type WorkflowStep =
   | { id: string; type: 'rotate'; label: string; options: RotateOptions }
   | { id: string; type: 'crop'; label: string; options: CropOptions }
@@ -296,7 +357,9 @@ export type WorkflowStep =
   | { id: string; type: 'repair'; label: string; options: RepairPdfOptions }
   | { id: string; type: 'compress'; label: string; options: CompressPdfOptions }
   | { id: string; type: 'protect'; label: string; options: ProtectPdfOptions }
-  | { id: string; type: 'unlock'; label: string; options: UnlockPdfOptions };
+  | { id: string; type: 'unlock'; label: string; options: UnlockPdfOptions }
+  | { id: string; type: 'flatten'; label: string; options: FlattenPdfOptions }
+  | { id: string; type: 'scrub-metadata'; label: string; options: MetadataScrubOptions };
 
 export interface SavedWorkflowDefinition {
   schemaVersion: 1;

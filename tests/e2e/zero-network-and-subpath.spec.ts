@@ -26,9 +26,10 @@ test.describe('GitHub Pages Subpath & Zero-Network Privacy Audit', () => {
     });
 
     await page.goto('./');
-    await expect(page.getByText('LocalLeaf').first()).toBeVisible();
+    await expect(page.getByText('ZeroTracePDF').first()).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Lock / Protect PDF' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Unlock PDF' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Metadata & Zero-Trace Scrub' })).toBeVisible();
     expect(errors).toEqual([]);
   });
 
@@ -306,6 +307,43 @@ test.describe('GitHub Pages Subpath & Zero-Network Privacy Audit', () => {
 
     await page.getByRole('button', { name: 'Share' }).click();
     await expect(page.getByText(/Shared|not supported by this browser/i)).toBeVisible();
+    expect(externalRequests).toEqual([]);
+  });
+
+  test('scrubs PDF metadata and applies Bates stamps offline with zero network calls', async ({
+    page,
+    baseURL,
+  }) => {
+    const origin = new URL(baseURL!).origin;
+    const externalRequests: string[] = [];
+
+    page.on('request', (req) => {
+      const url = req.url();
+      if (!url.startsWith(origin) && !url.startsWith('blob:') && !url.startsWith('data:')) {
+        externalRequests.push(url);
+      }
+    });
+
+    const samplePdf = await makePdfBuffer(2);
+
+    await page.goto('./#/tools/metadata-pdf');
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'secret-draft.pdf',
+      mimeType: 'application/pdf',
+      buffer: samplePdf,
+    });
+    await page.getByRole('button', { name: 'Scrub All Metadata & XMP' }).click();
+    await expect(page.getByText(/Ready — Processed 100% Locally/)).toBeVisible({ timeout: 20000 });
+
+    await page.goto('./#/tools/bates-pdf');
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'exhibits.pdf',
+      mimeType: 'application/pdf',
+      buffer: samplePdf,
+    });
+    await page.getByRole('button', { name: 'Apply Bates & Headers' }).click();
+    await expect(page.getByText(/Ready — Processed 100% Locally/)).toBeVisible({ timeout: 20000 });
+
     expect(externalRequests).toEqual([]);
   });
 });

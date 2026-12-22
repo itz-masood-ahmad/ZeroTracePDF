@@ -53,10 +53,15 @@ export function MergePdfPanel({ files, onComplete }: ToolPanelProps) {
   );
 }
 
-export function SplitPdfPanel({ files, onComplete }: ToolPanelProps) {
-  const [mode, setMode] = useState<'ranges' | 'every-n' | 'all-pages'>('ranges');
+export function SplitPdfPanel({
+  files,
+  onComplete,
+  defaultMode = 'ranges',
+}: ToolPanelProps & { defaultMode?: 'ranges' | 'every-n' | 'all-pages' | 'by-size' }) {
+  const [mode, setMode] = useState<'ranges' | 'every-n' | 'all-pages' | 'by-size'>(defaultMode);
   const [ranges, setRanges] = useState('1-2');
   const [interval, setInterval] = useState(1);
+  const [maxSizeMb, setMaxSizeMb] = useState(2);
   const [mergeGroups, setMergeGroups] = useState(false);
 
   const [busy, setBusy] = useState(false);
@@ -75,7 +80,9 @@ export function SplitPdfPanel({ files, onComplete }: ToolPanelProps) {
           ? { mode: 'ranges', ranges, mergeGroups }
           : mode === 'every-n'
             ? { mode: 'every-n', interval }
-            : { mode: 'all-pages' };
+            : mode === 'by-size'
+              ? { mode: 'by-size', maxSizeMb }
+              : { mode: 'all-pages' };
 
       const outputs = await runPdfWorkerTask((api, wrapProgress) =>
         api.splitPdf(
@@ -98,10 +105,11 @@ export function SplitPdfPanel({ files, onComplete }: ToolPanelProps) {
   return (
     <div className="space-y-5">
       <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-        <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-4">
           {[
             { id: 'ranges', label: 'Custom Ranges', desc: 'e.g. 1-3, 4-6, 8' },
             { id: 'every-n', label: 'Fixed Interval', desc: 'Split every N pages' },
+            { id: 'by-size', label: 'Max File Size', desc: 'Under X MB per part' },
             { id: 'all-pages', label: 'All Single Pages', desc: 'One PDF per page' },
           ].map((item) => (
             <button
@@ -156,6 +164,37 @@ export function SplitPdfPanel({ files, onComplete }: ToolPanelProps) {
               onChange={(e) => setInterval(Math.max(1, Number(e.target.value) || 1))}
               className="w-32 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
             />
+          </div>
+        )}
+
+        {mode === 'by-size' && (
+          <div className="space-y-2.5">
+            <label className="block text-xs font-medium">Maximum size per split PDF (MB)</label>
+            <div className="flex flex-wrap items-center gap-2">
+              {[0.5, 1, 2, 5, 10].map((presetMb) => (
+                <button
+                  key={presetMb}
+                  type="button"
+                  onClick={() => setMaxSizeMb(presetMb)}
+                  className={`rounded-lg border px-2.5 py-1 text-xs font-medium ${
+                    maxSizeMb === presetMb
+                      ? 'border-rose-500 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                      : 'border-slate-300 dark:border-slate-700'
+                  }`}
+                >
+                  {presetMb} MB
+                </button>
+              ))}
+              <input
+                type="number"
+                min={0.05}
+                max={100}
+                step={0.1}
+                value={maxSizeMb}
+                onChange={(e) => setMaxSizeMb(Math.max(0.05, Number(e.target.value) || 1))}
+                className="w-24 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950"
+              />
+            </div>
           </div>
         )}
       </div>

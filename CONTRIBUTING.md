@@ -1,6 +1,6 @@
-# Contributing to LocalLeaf
+# Contributing to ZeroTracePDF
 
-Thank you for contributing to [LocalLeaf](https://github.com/itz-masood-ahmad/LocalLeaf)! Every tool in this repository must uphold four core principles:
+Thank you for contributing to [ZeroTracePDF](https://github.com/itz-masood-ahmad/ZeroTracePDF)! Every tool in this repository must uphold four core principles:
 
 1. **100% Client-Side Processing** — never upload user files or require a backend/database.
 2. **Zero Data Retention** — process documents strictly in volatile memory and terminate workers cleanly.
@@ -20,4 +20,4 @@ See [DEVOPS.md](./DEVOPS.md) for the full branching strategy (`main`, `develop`,
    npm test
    npm run build
    ```
-4. Open a [Pull Request](https://github.com/itz-masood-ahmad/LocalLeaf/pulls) targeting `develop` using the PR template, or share feedback in [GitHub Discussions](https://github.com/itz-masood-ahmad/LocalLeaf/discussions) / [Issues](https://github.com/itz-masood-ahmad/LocalLeaf/issues/new/choose).
+4. Open a [Pull Request](https://github.com/itz-masood-ahmad/ZeroTracePDF/pulls) targeting `develop` using the PR template, or share feedback in [GitHub Discussions](https://github.com/itz-masood-ahmad/ZeroTracePDF/discussions) / [Issues](https://github.com/itz-masood-ahmad/ZeroTracePDF/issues/new/choose).

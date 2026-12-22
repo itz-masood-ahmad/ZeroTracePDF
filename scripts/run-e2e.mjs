@@ -13,7 +13,7 @@ try {
       stdio: 'inherit',
       env: {
         ...process.env,
-        LOCALPDF_E2E_URL: url,
+        ZEROTRACEPDF_E2E_URL: url,
       },
     });
     child.on('error', reject);

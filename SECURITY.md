@@ -1,11 +1,11 @@
 # Security & Zero-Data Privacy Policy
 
-## Why LocalLeaf Has Extreme Security Even Without a Database
+## Why ZeroTracePDF Has Extreme Security Even Without a Database
 
-Because LocalLeaf processes sensitive personal and business PDFs purely on the client device without any server or database, our threat model focuses on **browser/device isolation, cryptographic integrity, memory hygiene, and supply-chain safety**:
+Because ZeroTracePDF processes sensitive personal and business PDFs purely on the client device without any server or database, our threat model focuses on **browser/device isolation, cryptographic integrity, memory hygiene, and supply-chain safety**:
 
 1. **Zero Server & Zero Network Exfiltration:**
-   - Hosted strictly as static files on GitHub Pages (`https://itz-masood-ahmad.github.io/LocalLeaf/`).
+   - Hosted strictly as static files on GitHub Pages (`https://itz-masood-ahmad.github.io/ZeroTracePDF/`).
    - Locked down via a strict **Content Security Policy (CSP)** (`connect-src 'self' blob: data:`, `object-src 'none'`, `base-uri 'self'`) so user documents cannot be transmitted over HTTP/WebSockets even if a third-party dependency misbehaves.
    - Automated **Playwright Zero-Network Audits** run on every PR in CI.
 2. **Volatile Memory Hygiene & Worker Isolation:**
@@ -37,5 +37,5 @@ If you discover a security bug (CSP bypass, XSS, redaction leak, memory retentio
 
 1. **Do not** open a public issue with exploit steps.
 2. Submit a private report via GitHub Security Advisories:
-   [Report a Security Vulnerability](https://github.com/itz-masood-ahmad/LocalLeaf/security/advisories/new)
+   [Report a Security Vulnerability](https://github.com/itz-masood-ahmad/ZeroTracePDF/security/advisories/new)
 3. Or email directly: **career.masood@gmail.com**

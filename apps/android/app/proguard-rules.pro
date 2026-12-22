@@ -1,4 +1,4 @@
--keep class io.github.itzmasoodahmad.localleaf.** { *; }
+-keep class io.github.itzmasoodahmad.zerotracepdf.** { *; }
 -keep class com.tom_roush.pdfbox.** { *; }
 -dontwarn java.awt.**
 -dontwarn javax.imageio.**

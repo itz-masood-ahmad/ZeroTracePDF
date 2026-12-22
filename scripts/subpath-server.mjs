@@ -16,7 +16,7 @@ const MIME_TYPES = {
 
 export async function startSubpathServer({
   distDir = path.resolve('apps/web/dist'),
-  rawBase = process.env.VITE_BASE_PATH || '/localpdf-ci-check/',
+  rawBase = process.env.VITE_BASE_PATH || '/zerotracepdf-ci-check/',
   port = Number(process.env.PORT || 4173),
 } = {}) {
   const base = rawBase.startsWith('/') ? rawBase : `/${rawBase}`;
