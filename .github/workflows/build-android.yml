@@ -4,8 +4,7 @@ on:
   push:
     branches: [main, develop]
     tags: ['v*.*.*']
-  # Build-only on PRs so Gradle/Capacitor breakage is caught before merge.
-  # Every publish step below is guarded by ref checks and never runs for PRs.
+  # PRs build only; publish steps are push-only.
   pull_request:
     branches: [main, develop]
   workflow_dispatch:
@@ -13,7 +12,6 @@ on:
 permissions:
   contents: read
 
-# Serialize runs per ref so two pushes never race to update the same release.
 concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

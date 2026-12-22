@@ -100,8 +100,7 @@ export async function openOutputWithoutDownload(output: PdfOutputFile): Promise<
   }
   const blob = createOutputBlob(output);
   const url = URL.createObjectURL(blob);
-  // Do not pass "noopener" here: with it, window.open() always returns null, so a
-  // successful open would be reported as a blocked popup. Sever the opener manually instead.
+  // "noopener" makes window.open() return null, so detach the opener manually.
   const opened = window.open(url, '_blank');
   if (!opened) {
     URL.revokeObjectURL(url);

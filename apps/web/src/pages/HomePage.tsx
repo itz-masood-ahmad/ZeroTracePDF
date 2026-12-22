@@ -22,7 +22,6 @@ export function HomePage() {
   const onAndroid = isNativeAndroidApp();
   const searchRef = useRef<HTMLInputElement>(null);
 
-  // Press "/" anywhere on the page to jump to the tool search box.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;

@@ -151,7 +151,7 @@ function parseSanitizedHtmlToBlocks(html: string): TextBlock[] {
       .replace(/&lt;/gi, '<')
       .replace(/&gt;/gi, '>')
       .replace(/&quot;/gi, '"')
-      // Decode &amp; last so "&amp;lt;" becomes the literal text "&lt;", not "<".
+      // &amp; last to avoid double-unescaping.
       .replace(/&amp;/gi, '&')
       .replace(/\s+/g, ' ')
       .trim();
@@ -518,7 +518,7 @@ export async function convertPptxToPdf(
         .replace(/&gt;/g, '>')
         .replace(/&quot;/g, '"')
         .replace(/&apos;/g, "'")
-        // Decode &amp; last to avoid double-unescaping "&amp;lt;".
+        // &amp; last to avoid double-unescaping.
         .replace(/&amp;/g, '&')
         .trim();
       if (decoded) texts.push(decoded);

@@ -1,15 +1,10 @@
 param(
     [string]$Repo = "itz-masood-ahmad/ZeroTracePDF",
-    # PR number, URL or branch. Empty = PR for the current branch.
+    # PR number/URL/branch; empty = current branch.
     [string]$Pr = ""
 )
 
-# Lets the repo owner / solo maintainer merge their own green PR.
-# GitHub never allows a PR author to approve their own PR, so with
-# "1 approving review" required a solo maintainer is deadlocked.
-#  - Solo (1 writer): drops required approvals to 0 on the PR's base branch, then merges.
-#  - Team, caller is repo owner: merges with --admin (needs enforce_admins = false).
-#  - Anyone else: refuses.
+# Merge your own PR: solo maintainer -> approvals set to 0; repo owner on a team -> --admin.
 
 $ErrorActionPreference = "Stop"
 

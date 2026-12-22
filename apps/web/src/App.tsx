@@ -16,7 +16,6 @@ function readSavedTheme(): 'light' | 'dark' | null {
   }
 }
 
-/** Resets scroll position when moving between pages, like a normal multi-page site. */
 function ScrollToTop() {
   const { pathname } = useLocation();
   useEffect(() => {
@@ -37,7 +36,7 @@ export function App() {
     document.documentElement.classList.toggle('dark', darkMode);
   }, [darkMode]);
 
-  // Follow the OS theme until the user picks one explicitly.
+  // Follow the OS theme until the user picks one.
   useEffect(() => {
     const media = window.matchMedia?.('(prefers-color-scheme: dark)');
     if (!media) return;
@@ -54,7 +53,7 @@ export function App() {
       try {
         window.localStorage.setItem(THEME_KEY, next ? 'dark' : 'light');
       } catch {
-        // Storage may be disabled (private mode); the toggle still works for this session.
+        // Storage unavailable (private mode): keep the in-memory choice.
       }
       return next;
     });

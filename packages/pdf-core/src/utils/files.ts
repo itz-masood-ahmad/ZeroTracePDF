@@ -26,7 +26,7 @@ export function packageOutputsAsZip(
   const usedNames = new Set<string>();
 
   for (const file of files) {
-    // Never trust entry names: strip directories and traversal segments (zip-slip).
+    // Prevent zip-slip paths.
     const safeName = sanitizeFilename(file.name, 'file');
     let candidate = safeName;
     let counter = 1;

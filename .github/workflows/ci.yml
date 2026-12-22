@@ -9,8 +9,7 @@ on:
 permissions:
   contents: read
 
-# Superseded PR runs are cancelled; runs on main/develop always finish so every
-# commit on a protected branch gets its required status checks.
+# Never cancel main/develop runs: each commit needs its required checks.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

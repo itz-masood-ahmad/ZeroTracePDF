@@ -12,7 +12,7 @@ if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
 Write-Host "Checking GitHub CLI authentication..."
 gh auth status | Out-Null
 
-# Detect how many collaborators have push/admin access (excludes external fork contributors).
+# Count collaborators with write access.
 $writerCount = 1
 $collaboratorsRaw = gh api "repos/$Repo/collaborators?per_page=100" --jq "[.[] | select(.permissions.push == true or .permissions.admin == true)] | length" 2>$null
 if ($LASTEXITCODE -eq 0 -and ($collaboratorsRaw -match '^\d+$')) {

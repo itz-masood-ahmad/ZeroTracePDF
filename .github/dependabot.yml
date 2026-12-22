@@ -9,7 +9,6 @@ updates:
     commit-message:
       prefix: chore
       include: scope
-    # One PR for all minor/patch bumps instead of one per package.
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]

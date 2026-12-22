@@ -14,7 +14,7 @@ if [ "${1:-}" = "--strict-team" ]; then
   FORCE_TEAM_STRICT=true
 fi
 
-# Count collaborators with push/admin access (excludes external fork contributors).
+# Count collaborators with write access.
 WRITER_COUNT="$(gh api "repos/${OWNER}/${REPO}/collaborators?per_page=100" \
   --jq '[.[] | select(.permissions.push == true or .permissions.admin == true)] | length' 2>/dev/null || echo 1)"
 if ! [[ "$WRITER_COUNT" =~ ^[0-9]+$ ]]; then

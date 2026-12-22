@@ -15,7 +15,7 @@
     <meta name="theme-color" content="#e11d48" />
     <title>ZeroTracePDF — Zero-Data Client-Side PDF Toolkit</title>
     <script>
-      // Apply the saved theme before first paint to avoid a light/dark flash.
+      // Set theme before first paint (no flash).
       try {
         var t = localStorage.getItem('zerotracepdf-theme');
         if (t === 'dark' || (!t && matchMedia('(prefers-color-scheme: dark)').matches)) {

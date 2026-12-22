@@ -1,13 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Lets the repo owner / solo maintainer merge their own green PR.
-# GitHub never allows a PR author to approve their own PR, so with
-# "1 approving review" required a solo maintainer is deadlocked.
-#  - Solo (1 writer): drops required approvals to 0 on the PR's base branch, then merges.
-#  - Team, caller is repo owner: merges with --admin (needs enforce_admins = false).
-#  - Anyone else: refuses.
-# Usage: scripts/merge-own-pr.sh [pr-number|url|branch]
+# Merge your own PR: solo maintainer -> approvals set to 0; repo owner on a team -> --admin.
+# Usage: scripts/github/merge-own-pr.sh [pr-number|url|branch]
 
 REPO="itz-masood-ahmad/ZeroTracePDF"
 PR_ARGS=()
