@@ -18,7 +18,7 @@ export default defineConfig({
     ? {}
     : {
         webServer: {
-          command: 'node scripts/serve-subpath-dist.mjs',
+          command: 'node scripts/ci/serve-subpath-dist.mjs',
           url: `http://127.0.0.1:4173${normalizedBase}`,
           reuseExistingServer: !process.env.CI,
           timeout: 30000,

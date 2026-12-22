@@ -65,7 +65,7 @@ Even without a backend or database, client-side document apps must defend agains
 - **Path-Traversal & XSS Hardening:** Filenames are stripped of `../` and unsafe control chars via `sanitizeFilename()`; HTML inputs are scrubbed of `<script>`, `<object>`, event handlers, and `javascript:` URIs before sandboxed `<iframe sandbox="">` rendering.
 - **Android Hardening:** `android:allowBackup="false"`, `usesCleartextTraffic="false"`, and optional `FLAG_SECURE` screen-capture protection.
 
-See [SECURITY.md](./SECURITY.md) for full details and vulnerability reporting.
+See [SECURITY.md](./.github/SECURITY.md) for full details and vulnerability reporting.
 
 ---
 
@@ -83,26 +83,45 @@ flowchart LR
     Hotfix -->|"Back-merge"| Dev
 ```
 
-| Branch                        | Role                                                                                            | Safeguards                                                                                                                                                                         |
-| ----------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`main`**                    | **Production Branch** (auto-deploys GitHub Pages & signed releases)                             | Protected: PR required, 1+ approval, passing CI checks (`Lint, Typecheck & Unit Tests` + `Subpath Build, Size Guard & Zero-Network E2E`), force-push disabled, deletions disabled. |
-| **`develop`**                 | **Development / Integration Branch** (all features merge here first; builds Debug Android APKs) | Protected: CI checks required before merge, force-push disabled.                                                                                                                   |
-| **`feature/*`** / **`fix/*`** | Day-to-day feature & bug branches forked from `develop`                                         | Conventional Commits enforced via `.githooks/commit-msg`.                                                                                                                          |
-| **`hotfix/*`**                | Emergency production patches forked from `main`                                                 | Merged back into both `main` and `develop`.                                                                                                                                        |
+| Branch                        | Role                                                                                            | Safeguards                                                                                                                                                                                                                                           |
+| ----------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`main`**                    | **Production Branch** (auto-deploys GitHub Pages & signed releases)                             | Protected: PR required, passing CI checks (`Lint, Typecheck & Unit Tests` + `Subpath Build, Size Guard & Zero-Network E2E`), force-push & deletions disabled. Approvals: 0 for a solo maintainer, 1 + CODEOWNER once the team grows (auto-detected). |
+| **`develop`**                 | **Development / Integration Branch** (all features merge here first; builds Debug Android APKs) | Protected: CI checks required before merge, force-push disabled.                                                                                                                                                                                     |
+| **`feature/*`** / **`fix/*`** | Day-to-day feature & bug branches forked from `develop`                                         | Conventional Commits enforced via `.githooks/commit-msg`.                                                                                                                                                                                            |
+| **`hotfix/*`**                | Emergency production patches forked from `main`                                                 | Merged back into both `main` and `develop`.                                                                                                                                                                                                          |
 
 To apply GitHub branch protection rules and enable GitHub Pages via GitHub CLI (`gh`):
 
 ```powershell
 # Windows (PowerShell)
-.\scripts\setup-github-safeguards.ps1
+.\scripts\github\setup-github-safeguards.ps1
 ```
 
 ```bash
 # macOS / Linux (Bash)
-bash scripts/setup-github-safeguards.sh
+bash scripts/github/setup-github-safeguards.sh
 ```
 
-See [DEVOPS.md](./DEVOPS.md) for full CI/CD and Android signing secrets setup.
+See [docs/DEVOPS.md](./docs/DEVOPS.md) for full CI/CD and Android signing secrets setup.
+
+---
+
+## Project Structure
+
+```text
+ZeroTracePDF/
+├── apps/
+│   ├── web/              React + Vite PWA (UI, service worker, worker entry)
+│   └── android/          Capacitor Android shell + native plugin (FLAG_SECURE, share, open)
+├── packages/
+│   └── pdf-core/         Framework-free PDF engine: tools, workers, utils, unit tests
+├── tests/e2e/            Playwright subpath + zero-network audit
+├── scripts/
+│   ├── ci/               Build guards and E2E helpers used by npm scripts & CI
+│   └── github/           Branch-protection setup and solo-maintainer merge helpers
+├── docs/                 DevOps & release guide
+└── .github/              Workflows, templates, CONTRIBUTING, SECURITY, CODEOWNERS
+```
 
 ---
 
@@ -128,6 +147,14 @@ npm run check:pages
 npm run test:e2e
 ```
 
+### Merging your own PR (solo maintainer)
+
+GitHub never lets a PR author approve their own PR. If you are the only collaborator, run:
+
+```powershell
+.\scripts\github\merge-own-pr.ps1 -Pr <number>   # or: bash scripts/github/merge-own-pr.sh <number>
+```
+
 ### Android Build (Capacitor)
 
 ```bash
@@ -143,7 +170,7 @@ Then build locally via Android Studio (`npx cap open android`), Gradle (`cd apps
 External contributors and feedback are always welcome!
 
 - **Report Bugs / Request Tools:** [Open an Issue](https://github.com/itz-masood-ahmad/ZeroTracePDF/issues/new/choose)
-- **Contribute Code:** Fork from `develop`, follow [CONTRIBUTING.md](./CONTRIBUTING.md), and [open a Pull Request](https://github.com/itz-masood-ahmad/ZeroTracePDF/pulls) targeting `develop`.
+- **Contribute Code:** Fork from `develop`, follow [CONTRIBUTING.md](./.github/CONTRIBUTING.md), and [open a Pull Request](https://github.com/itz-masood-ahmad/ZeroTracePDF/pulls) targeting `develop`.
 - **Feedback & Ideas:** [Start a Discussion](https://github.com/itz-masood-ahmad/ZeroTracePDF/discussions)
 - **Security Reports:** [Submit a Private Security Advisory](https://github.com/itz-masood-ahmad/ZeroTracePDF/security/advisories/new) or email **career.masood@gmail.com**
 - **Maintainer:** Masood Ahmad ([GitHub](https://github.com/itz-masood-ahmad) • `career.masood@gmail.com`)
