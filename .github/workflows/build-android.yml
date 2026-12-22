@@ -4,14 +4,26 @@ on:
   push:
     branches: [main, develop]
     tags: ['v*.*.*']
+  # Build-only on PRs so Gradle/Capacitor breakage is caught before merge.
+  # Every publish step below is guarded by ref checks and never runs for PRs.
+  pull_request:
+    branches: [main, develop]
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+# Serialize runs per ref so two pushes never race to update the same release.
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   android-build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write # needed only to publish GitHub Releases
     steps:
       - uses: actions/checkout@v6
 
@@ -40,6 +52,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          cache: gradle
 
       - name: Install Android SDK Platform 37 & accept licenses
         if: steps.check.outputs.exists == 'true'
@@ -126,6 +139,10 @@ jobs:
           fi
           (cd apps/android/release-out && sha256sum * > SHA256SUMS.txt)
 
+      - name: Remove release keystore from runner
+        if: always()
+        run: rm -f apps/android/release.jks
+
       - name: Upload APK Workflow Artifact
         if: steps.check.outputs.exists == 'true' && !startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@v4
@@ -135,7 +152,7 @@ jobs:
           retention-days: 14
 
       - name: Publish Rolling Preview APK Release (main)
-        if: steps.check.outputs.exists == 'true' && github.ref == 'refs/heads/main'
+        if: steps.check.outputs.exists == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v3
         with:
           tag_name: android-latest
@@ -146,7 +163,7 @@ jobs:
           files: apps/android/release-out/*
 
       - name: Publish Tagged Release Artifacts
-        if: steps.check.outputs.exists == 'true' && startsWith(github.ref, 'refs/tags/v')
+        if: steps.check.outputs.exists == 'true' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v3
         with:
           prerelease: ${{ steps.sign.outputs.configured != 'true' }}
