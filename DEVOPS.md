@@ -2,6 +2,8 @@
 
 This document defines the end-to-end Git branching model, CI/CD pipelines, GitHub Pages subpath deployment, and Android release automation for **LocalLeaf**.
 
+> **Repository Hash Format:** `LocalLeaf` uses native **SHA-256** Git object IDs (`extensions.objectformat = sha256`, 64-character commit hashes). Use **Git 2.41+** locally and keep CI actions SHA-256-compatible (`actions/checkout@v6`, `github/codeql-action@v4`).
+
 ---
 
 ## 1. Git Branching Strategy
