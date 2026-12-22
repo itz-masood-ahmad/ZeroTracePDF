@@ -1,5 +1,12 @@
-import { zipSync } from 'fflate';
+import { gunzipSync, zipSync } from 'fflate';
 import type { PdfOutputFile } from '../types.js';
+
+export function gunzipIfNeeded(bytes: Uint8Array): Uint8Array {
+  if (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) {
+    return gunzipSync(bytes);
+  }
+  return bytes;
+}
 
 export function stripPdfExtension(filename: string): string {
   return filename.replace(/\.pdf$/i, '') || 'document';
@@ -12,7 +19,7 @@ export function buildOutputFilename(originalName: string, suffix: string, ext = 
 
 export function packageOutputsAsZip(
   files: PdfOutputFile[],
-  zipName = 'localpdf-output.zip',
+  zipName = 'zerotracepdf-output.zip',
 ): PdfOutputFile {
   const entries: Record<string, Uint8Array> = {};
   const usedNames = new Set<string>();

@@ -61,6 +61,11 @@ const TOOL_ICON_MAP: Record<string, LucideIcon> = {
   'pdf-to-pdfa': FileCheck2,
   'scan-to-pdf': ArchiveRestore,
   'ai-tools': Sparkles,
+  'metadata-pdf': ShieldAlert,
+  'flatten-pdf': Layers,
+  'bates-pdf': Stamp,
+  'nup-booklet-pdf': LayoutGrid,
+  'split-by-size': Scissors,
 };
 
 export function ToolIcon({ toolId, className }: { toolId: string; className?: string }) {

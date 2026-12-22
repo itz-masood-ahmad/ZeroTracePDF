@@ -1,4 +1,4 @@
-package io.github.itzmasoodahmad.localleaf;
+package io.github.itzmasoodahmad.zerotracepdf;
 
 import android.app.Activity;
 import android.content.ClipData;
@@ -29,8 +29,8 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 
-@CapacitorPlugin(name = "LocalLeafNative")
-public class LocalLeafNativePlugin extends Plugin {
+@CapacitorPlugin(name = "ZeroTraceNative")
+public class ZeroTraceNativePlugin extends Plugin {
 
     private File pendingCaptureFile;
 
@@ -69,7 +69,7 @@ public class LocalLeafNativePlugin extends Plugin {
             return;
         }
         try {
-            pendingCaptureFile = File.createTempFile("localleaf_scan_", ".jpg", activity.getCacheDir());
+            pendingCaptureFile = File.createTempFile("zerotracepdf_scan_", ".jpg", activity.getCacheDir());
             Uri outputUri = FileProvider.getUriForFile(
                 activity,
                 activity.getPackageName() + ".fileprovider",
@@ -154,7 +154,7 @@ public class LocalLeafNativePlugin extends Plugin {
                     PrintManager printManager =
                         (PrintManager) activity.getSystemService(Context.PRINT_SERVICE);
                     if (printManager != null) {
-                        String jobName = "LocalLeaf-WebPage";
+                        String jobName = "ZeroTracePDF-WebPage";
                         printManager.print(
                             jobName,
                             view.createPrintDocumentAdapter(jobName),
@@ -236,7 +236,7 @@ public class LocalLeafNativePlugin extends Plugin {
 
     private static File writeEphemeralShareFile(Activity activity, String rawName, String base64Data)
         throws IOException {
-        File shareRoot = new File(activity.getCacheDir(), "localleaf-share");
+        File shareRoot = new File(activity.getCacheDir(), "zerotracepdf-share");
         if (!shareRoot.exists()) {
             //noinspection ResultOfMethodCallIgnored
             shareRoot.mkdirs();

@@ -2,6 +2,7 @@ import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { createWorker } from 'tesseract.js';
 import {
+  gunzipIfNeeded,
   stripPdfExtension,
   type ExtractedPageContent,
   type ExtractedSpan,
@@ -461,11 +462,13 @@ export async function extractPdfStructuredContent(
 
 /**
  * Runs 100% offline Tesseract OCR locally using assets bundled under `${BASE_URL}tesseract/`
+ * (or user-provided `.traineddata` / `.traineddata.gz` bytes for any language)
  * with zero external CDN requests and terminates the Tesseract worker immediately afterward.
  */
 export async function runLocalTesseractOcr(
   bytes: Uint8Array,
   onProgress?: (progress: number, message: string) => void,
+  customTrainedDataBytes?: Uint8Array,
 ): Promise<OcrPageData[]> {
   const baseHref = new URL(import.meta.env.BASE_URL || '/', window.location.href).href;
   const tessBase = new URL('tesseract/', baseHref).href;
@@ -492,6 +495,16 @@ export async function runLocalTesseractOcr(
     cacheMethod: 'none',
     gzip: true,
   });
+
+  if (customTrainedDataBytes && customTrainedDataBytes.byteLength > 0) {
+    onProgress?.(8, 'Loading custom offline traineddata model into WASM MEMFS...');
+    const decompressed = gunzipIfNeeded(customTrainedDataBytes);
+    const fsWorker = worker as unknown as {
+      FS(method: string, args: unknown[]): Promise<unknown>;
+    };
+    await fsWorker.FS('writeFile', ['eng.traineddata', decompressed]);
+    await worker.reinitialize('eng');
+  }
 
   const loadingTask = loadPdfDocument(bytes);
   const pdf = await loadingTask.promise;

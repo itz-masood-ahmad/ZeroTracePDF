@@ -149,8 +149,8 @@ export async function applyIrreversibleRedaction(
   outDoc.setAuthor('');
   outDoc.setSubject('');
   outDoc.setKeywords([]);
-  outDoc.setCreator('LocalLeaf Redactor');
-  outDoc.setProducer('LocalLeaf Redactor');
+  outDoc.setCreator('ZeroTracePDF Redactor');
+  outDoc.setProducer('ZeroTracePDF Redactor');
 
   const bytes = await outDoc.save();
   onProgress?.(100, 'Irreversible redaction complete.');
@@ -219,7 +219,7 @@ export async function signPdfLocally(
       .join('');
     const certNote = options.certificateLabel ? ` | Cert: ${options.certificateLabel}` : '';
     doc.setSubject(
-      `LocalLeaf Signed | SHA-256: ${hexDigest.slice(0, 24)}...${certNote} | ${new Date().toISOString()}`,
+      `ZeroTracePDF Signed | SHA-256: ${hexDigest.slice(0, 24)}...${certNote} | ${new Date().toISOString()}`,
     );
   }
 

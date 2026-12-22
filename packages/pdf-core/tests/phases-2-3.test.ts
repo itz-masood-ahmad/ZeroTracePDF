@@ -163,7 +163,7 @@ describe('Phase 2 core tools', () => {
       },
     );
     const doc = await PDFDocument.load(signed.bytes);
-    expect(doc.getSubject()).toContain('LocalLeaf Signed | SHA-256:');
+    expect(doc.getSubject()).toContain('ZeroTracePDF Signed | SHA-256:');
   });
 
   it('creates, inspects, fills, and flattens AcroForm fields', async () => {
@@ -283,7 +283,7 @@ describe('Phase 3 conversions & local AI', () => {
   it('converts PPTX archive, sanitized HTML, and embeds PDF/A-2b XMP conformance', async () => {
     const fakePptx = zipSync({
       'ppt/slides/slide1.xml': new TextEncoder().encode(
-        '<p:sld><a:t>Hello LocalLeaf</a:t><a:t>Zero Server Slides</a:t></p:sld>',
+        '<p:sld><a:t>Hello ZeroTracePDF</a:t><a:t>Zero Server Slides</a:t></p:sld>',
       ),
     });
     const pptPdf = await convertPptxToPdf({ name: 'slides.pptx', bytes: fakePptx });
@@ -306,7 +306,7 @@ describe('Phase 3 conversions & local AI', () => {
 
   it('summarizes text locally offline with keywords and read time', () => {
     const summary = summarizeTextLocally(
-      'LocalLeaf runs completely inside your browser without uploading files. ' +
+      'ZeroTracePDF runs completely inside your browser without uploading files. ' +
         'All encryption uses AES-256 via WebAssembly QPDF workers. ' +
         'Documents stay strictly in volatile memory and are wiped after processing. ' +
         'GitHub Pages serves only static HTML, CSS, JavaScript, and WebAssembly assets.',

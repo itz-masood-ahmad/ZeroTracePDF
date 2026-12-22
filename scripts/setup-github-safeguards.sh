@@ -2,11 +2,11 @@
 set -euo pipefail
 
 # Applies GitHub branch protection rules, GitHub Pages Actions mode, and security settings
-# for https://github.com/itz-masood-ahmad/LocalLeaf using GitHub CLI (gh).
+# for https://github.com/itz-masood-ahmad/ZeroTracePDF using GitHub CLI (gh).
 # Prerequisite: gh auth login (with repo admin rights)
 
 OWNER="itz-masood-ahmad"
-REPO="LocalLeaf"
+REPO="ZeroTracePDF"
 
 echo "Configuring GitHub Pages source to GitHub Actions..."
 gh api --method POST "repos/${OWNER}/${REPO}/pages" -f build_type="workflow" 2>/dev/null || \

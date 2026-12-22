@@ -7,9 +7,10 @@ import { PDFDocument, degrees } from 'pdf-lib';
 export async function loadPdfSafely(
   bytes: Uint8Array,
   filename = 'document.pdf',
+  updateMetadata = true,
 ): Promise<PDFDocument> {
   try {
-    return await PDFDocument.load(bytes);
+    return await PDFDocument.load(bytes, { updateMetadata });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     if (message.toLowerCase().includes('encrypted')) {

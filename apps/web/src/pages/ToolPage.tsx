@@ -18,6 +18,12 @@ import {
   WatermarkPdfPanel,
 } from '../components/tools/EditAndConvertToolPanels.js';
 import {
+  BatesNumberingPanel,
+  FlattenPdfPanel,
+  MetadataScrubPanel,
+  NupBookletPanel,
+} from '../components/tools/AdvancedToolsPanels.js';
+import {
   MergePdfPanel,
   OrganizePdfPanel,
   PageSelectionToolPanel,
@@ -136,6 +142,13 @@ function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
 
         {tool.id === 'merge-pdf' && <MergePdfPanel {...panelProps} />}
         {tool.id === 'split-pdf' && <SplitPdfPanel {...panelProps} />}
+        {tool.id === 'split-by-size' && <SplitPdfPanel defaultMode="by-size" {...panelProps} />}
+        {tool.id === 'nup-booklet-pdf' && <NupBookletPanel {...panelProps} />}
+        {tool.id === 'bates-pdf' && <BatesNumberingPanel {...panelProps} />}
+        {tool.id === 'metadata-pdf' && (
+          <MetadataScrubPanel key={`meta-${fileListKey}`} {...panelProps} />
+        )}
+        {tool.id === 'flatten-pdf' && <FlattenPdfPanel {...panelProps} />}
         {tool.id === 'remove-pages' && (
           <PageSelectionToolPanel key={`rem-${fileListKey}`} mode="remove" {...panelProps} />
         )}

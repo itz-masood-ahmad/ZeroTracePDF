@@ -1,8 +1,8 @@
 # DevOps Lifecycle & Branching Guide
 
-This document defines the end-to-end Git branching model, CI/CD pipelines, GitHub Pages subpath deployment, and Android release automation for **LocalLeaf**.
+This document defines the end-to-end Git branching model, CI/CD pipelines, GitHub Pages subpath deployment, and Android release automation for **ZeroTracePDF**.
 
-> **Repository Hash Format:** `LocalLeaf` uses native **SHA-256** Git object IDs (`extensions.objectformat = sha256`, 64-character commit hashes). Use **Git 2.41+** locally and keep CI actions SHA-256-compatible (`actions/checkout@v6`, `github/codeql-action@v4`).
+> **Repository Hash Format:** `ZeroTracePDF` uses native **SHA-256** Git object IDs (`extensions.objectformat = sha256`, 64-character commit hashes). Use **Git 2.41+** locally and keep CI actions SHA-256-compatible (`actions/checkout@v6`, `github/codeql-action@v4`).
 
 ---
 
@@ -39,7 +39,7 @@ git config core.hooksPath .githooks
 
 Once you create your repository on GitHub (e.g., `https://github.com/<user>/<repo>`):
 
-1. **Push Local Branches to `https://github.com/itz-masood-ahmad/LocalLeaf.git`:**
+1. **Push Local Branches to `https://github.com/itz-masood-ahmad/ZeroTracePDF.git`:**
    ```bash
    git push -u origin main
    git push -u origin develop
@@ -63,8 +63,8 @@ Once you create your repository on GitHub (e.g., `https://github.com/<user>/<rep
    Or configure manually in **Settings -> Branches**:
    - Protect `main`: Require pull request before merging (1+ approval), require status checks (`Lint, Typecheck & Unit Tests`, `Subpath Build, Size Guard & Zero-Network E2E`), enforce for administrators, disable force pushes & deletions.
    - Protect `develop`: Require CI status checks before merging, disable force pushes.
-   - Under **Settings -> Pages -> Build and deployment -> Source**, select **GitHub Actions** (`https://itz-masood-ahmad.github.io/LocalLeaf/`).
-   - `VITE_BASE_PATH` is automatically set to `/LocalLeaf/` inside `.github/workflows/deploy-pages.yml`.
+   - Under **Settings -> Pages -> Build and deployment -> Source**, select **GitHub Actions** (`https://itz-masood-ahmad.github.io/ZeroTracePDF/`).
+   - `VITE_BASE_PATH` is automatically set to `/ZeroTracePDF/` inside `.github/workflows/deploy-pages.yml`.
 
 3. **Configure Android Release Secrets (for Phase 4 Signed APK/AAB Releases):**
    - `ANDROID_KEYSTORE_BASE64`: Base64-encoded `.jks` signing keystore

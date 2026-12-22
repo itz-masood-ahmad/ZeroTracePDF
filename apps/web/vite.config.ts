@@ -12,7 +12,7 @@ function normalizeBasePath(raw?: string): string {
   return withLeading.endsWith('/') ? withLeading : `${withLeading}/`;
 }
 
-function localLeafAssetsPlugin() {
+function zeroTraceAssetsPlugin() {
   const rootNodeModules = path.resolve(import.meta.dirname, '../../node_modules');
   const publicTessDir = path.resolve(import.meta.dirname, 'public/tesseract');
 
@@ -33,7 +33,7 @@ function localLeafAssetsPlugin() {
   ];
 
   return {
-    name: 'localleaf-assets-and-pages-fallback',
+    name: 'zerotracepdf-assets-and-pages-fallback',
     buildStart() {
       fs.mkdirSync(publicTessDir, { recursive: true });
       for (const [src, destName] of filesToCopy) {
@@ -61,7 +61,7 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
-      localLeafAssetsPlugin(),
+      zeroTraceAssetsPlugin(),
       VitePWA({
         strategies: 'injectManifest',
         srcDir: 'src',
@@ -69,8 +69,8 @@ export default defineConfig(() => {
         registerType: 'autoUpdate',
         injectRegister: 'auto',
         manifest: {
-          name: 'LocalLeaf — Zero-Data PDF Suite',
-          short_name: 'LocalLeaf',
+          name: 'ZeroTracePDF — Zero-Data PDF Suite',
+          short_name: 'ZeroTracePDF',
           description:
             '100% client-side, zero-database PDF toolkit: Lock, Unlock, Merge, Split, Compress, OCR, Edit, Redact, Sign, and Convert locally.',
           theme_color: '#dc2626',

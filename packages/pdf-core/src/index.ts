@@ -13,6 +13,7 @@ export * from './tools/edit-redact-sign-forms.js';
 export * from './tools/ocr.js';
 export * from './tools/compare.js';
 export * from './tools/conversions.js';
+export * from './tools/advanced.js';
 export * from './tools/ai-local.js';
 export * from './tools/workflow.js';
 export * from './workers/worker-client.js';

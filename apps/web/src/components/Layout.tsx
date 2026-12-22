@@ -38,7 +38,7 @@ export function Layout({ darkMode, onToggleDark, children }: LayoutProps) {
                 PDF
               </span>
               <div>
-                <span className="text-lg font-bold tracking-tight">LocalLeaf</span>
+                <span className="text-lg font-bold tracking-tight">ZeroTracePDF</span>
                 <span className="ml-2 hidden rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 sm:inline-block dark:text-emerald-400">
                   Zero-DB • Free
                 </span>
@@ -123,7 +123,7 @@ export function Layout({ darkMode, onToggleDark, children }: LayoutProps) {
       <footer className="border-t border-slate-200 bg-white/60 py-6 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-400">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-4 sm:flex-row sm:px-6">
           <p>
-            <strong>LocalLeaf</strong> — Free, zero-database client-side PDF &amp; Android suite.
+            <strong>ZeroTracePDF</strong> — Free, zero-database client-side PDF &amp; Android suite.
             Files never leave your device.
           </p>
           <div className="flex flex-wrap items-center gap-4">
@@ -131,7 +131,7 @@ export function Layout({ darkMode, onToggleDark, children }: LayoutProps) {
               Security &amp; Privacy
             </Link>
             <a
-              href="https://github.com/itz-masood-ahmad/LocalLeaf"
+              href="https://github.com/itz-masood-ahmad/ZeroTracePDF"
               target="_blank"
               rel="noopener noreferrer"
               className="hover:text-slate-900 dark:hover:text-slate-200"
@@ -139,7 +139,7 @@ export function Layout({ darkMode, onToggleDark, children }: LayoutProps) {
               GitHub Repo
             </a>
             <a
-              href="https://github.com/itz-masood-ahmad/LocalLeaf/issues/new/choose"
+              href="https://github.com/itz-masood-ahmad/ZeroTracePDF/issues/new/choose"
               target="_blank"
               rel="noopener noreferrer"
               className="hover:text-slate-900 dark:hover:text-slate-200"
@@ -147,7 +147,7 @@ export function Layout({ darkMode, onToggleDark, children }: LayoutProps) {
               Issues &amp; Feedback
             </a>
             <a
-              href="https://github.com/itz-masood-ahmad/LocalLeaf/pulls"
+              href="https://github.com/itz-masood-ahmad/ZeroTracePDF/pulls"
               target="_blank"
               rel="noopener noreferrer"
               className="hover:text-slate-900 dark:hover:text-slate-200"
