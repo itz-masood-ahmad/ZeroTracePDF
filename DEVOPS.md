@@ -37,20 +37,23 @@ git config core.hooksPath .githooks
 
 Once you create your repository on GitHub (e.g., `https://github.com/<user>/<repo>`):
 
-1. **Connect Local Git Repo & Push Branches:**
+1. **Push Local Branches to `https://github.com/itz-masood-ahmad/LocalLeaf.git`:**
    ```bash
-   git remote add origin https://github.com/<user>/<repo>.git
    git push -u origin main
    git push -u origin develop
+   git push origin --tags
    ```
-2. **Enable GitHub Pages:**
-   - Go to **Settings -> Pages -> Build and deployment -> Source**: select **GitHub Actions**.
-   - Your production site deploys automatically to `https://<user>.github.io/<repo>/` whenever `main` is updated.
-   - `VITE_BASE_PATH` is automatically set to `/<repo>/` inside `.github/workflows/deploy-pages.yml`.
-3. **Configure Branch Protection (Recommended):**
-   - Protect `main`: Require PR before merging, require status checks (`Lint & Typecheck`, `Unit Tests`, `Playwright Zero-Network & Subpath E2E`, `GitHub Pages Size Guard`) to pass, disallow force-pushes.
-   - Protect `develop`: Require CI status checks to pass before merging PRs.
-4. **Configure Android Release Secrets (for Phase 4 Signed APK/AAB Releases):**
+2. **Apply Branch Protection Safeguards & GitHub Pages Source (Recommended):**
+   Run the automated setup script with GitHub CLI (`gh auth login` first):
+   ```bash
+   bash scripts/setup-github-safeguards.sh
+   ```
+   Or configure manually in **Settings -> Branches**:
+   - Protect `main`: Require pull request before merging (1+ approval), require status checks (`Lint, Typecheck & Unit Tests`, `Subpath Build, Size Guard & Zero-Network E2E`), enforce for administrators, disable force pushes & deletions.
+   - Protect `develop`: Require CI status checks before merging, disable force pushes.
+   - Under **Settings -> Pages -> Build and deployment -> Source**, select **GitHub Actions** (`https://itz-masood-ahmad.github.io/LocalLeaf/`).
+   - `VITE_BASE_PATH` is automatically set to `/LocalLeaf/` inside `.github/workflows/deploy-pages.yml`.
+3. **Configure Android Release Secrets (for Phase 4 Signed APK/AAB Releases):**
    - `ANDROID_KEYSTORE_BASE64`: Base64-encoded `.jks` signing keystore
    - `ANDROID_KEYSTORE_PASSWORD`: Keystore password
    - `ANDROID_KEY_ALIAS`: Signing key alias

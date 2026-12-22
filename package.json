@@ -1,6 +1,6 @@
 {
   "name": "localpdf-monorepo",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -12,6 +12,7 @@
     "dev": "npm --workspace=@localpdf/web run dev",
     "preview": "npm --workspace=@localpdf/web run preview",
     "build": "npm --workspace=@localpdf/pdf-core run build && npm --workspace=@localpdf/web run build",
+    "cap:sync": "npm run build && npx cap sync android",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -21,7 +22,12 @@
     "test:e2e": "node scripts/run-e2e.mjs",
     "check:pages": "node scripts/check-pages-limits.mjs apps/web/dist"
   },
+  "dependencies": {
+    "@capacitor/core": "^9.2.0"
+  },
   "devDependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/cli": "^9.2.0",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.66.1",
     "@types/node": "^22.15.0",

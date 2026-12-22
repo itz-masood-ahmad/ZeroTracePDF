@@ -82,8 +82,10 @@ export function HomePage() {
           <div className="flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-rose-500" />
             <span>
-              <strong>{readyCount} Phase 1 Tools Live</strong> • {TOOL_CATALOG.length} Full-Suite
-              Roadmap
+              <strong>
+                {readyCount} / {TOOL_CATALOG.length} Tools Live
+              </strong>{' '}
+              • Full Local Suite
             </span>
           </div>
           <div className="flex items-center gap-2">
@@ -92,7 +94,7 @@ export function HomePage() {
           </div>
           <div className="flex items-center gap-2">
             <Smartphone className="h-4 w-4 text-sky-500" />
-            <span>PWA Offline + Phase 4 Capacitor Android Ready</span>
+            <span>PWA Offline + Capacitor Android App Ready</span>
           </div>
         </div>
       </section>

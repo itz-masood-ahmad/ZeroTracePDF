@@ -23,6 +23,22 @@ import {
   PageSelectionToolPanel,
   SplitPdfPanel,
 } from '../components/tools/OrganizeToolPanels.js';
+import { CompressPdfPanel, OcrPdfPanel } from '../components/tools/OptimizeToolsPanels.js';
+import {
+  ComparePdfPanel,
+  EditPdfPanel,
+  PdfFormsPanel,
+  RedactPdfPanel,
+  SignPdfPanel,
+} from '../components/tools/InteractiveEditorPanels.js';
+import {
+  AiToolsPanel,
+  HtmlToPdfPanel,
+  OfficeToPdfPanel,
+  PdfToOfficeAndMdPanel,
+  PdfToPdfaPanel,
+  ScanToPdfPanel,
+} from '../components/tools/Phase3ToolsPanels.js';
 import {
   ProtectPdfPanel,
   RepairPdfPanel,
@@ -129,16 +145,30 @@ function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
         {tool.id === 'organize-pdf' && (
           <OrganizePdfPanel key={`org-${fileListKey}`} {...panelProps} />
         )}
+        {tool.id === 'scan-to-pdf' && <ScanToPdfPanel {...panelProps} />}
         {tool.id === 'protect-pdf' && <ProtectPdfPanel {...panelProps} />}
         {tool.id === 'unlock-pdf' && <UnlockPdfPanel key={`unl-${fileListKey}`} {...panelProps} />}
+        {tool.id === 'compress-pdf' && <CompressPdfPanel {...panelProps} />}
         {tool.id === 'repair-pdf' && <RepairPdfPanel {...panelProps} />}
+        {tool.id === 'ocr-pdf' && <OcrPdfPanel {...panelProps} />}
         {tool.id === 'rotate-pdf' && <RotatePdfPanel {...panelProps} />}
         {tool.id === 'crop-pdf' && <CropPdfPanel {...panelProps} />}
         {tool.id === 'watermark-pdf' && <WatermarkPdfPanel {...panelProps} />}
         {tool.id === 'page-numbers' && <PageNumbersPanel {...panelProps} />}
         {tool.id === 'images-to-pdf' && <ImagesToPdfPanel {...panelProps} />}
+        {tool.id === 'office-to-pdf' && <OfficeToPdfPanel {...panelProps} />}
+        {tool.id === 'html-to-pdf' && <HtmlToPdfPanel {...panelProps} />}
         {tool.id === 'pdf-to-images' && <PdfToImagesPanel {...panelProps} />}
+        {tool.id === 'pdf-to-office' && <PdfToOfficeAndMdPanel mode="office" {...panelProps} />}
+        {tool.id === 'pdf-to-markdown' && <PdfToOfficeAndMdPanel mode="markdown" {...panelProps} />}
+        {tool.id === 'edit-pdf' && <EditPdfPanel key={`edt-${fileListKey}`} {...panelProps} />}
+        {tool.id === 'redact-pdf' && <RedactPdfPanel key={`red-${fileListKey}`} {...panelProps} />}
+        {tool.id === 'sign-pdf' && <SignPdfPanel key={`sgn-${fileListKey}`} {...panelProps} />}
+        {tool.id === 'pdf-forms' && <PdfFormsPanel key={`frm-${fileListKey}`} {...panelProps} />}
+        {tool.id === 'compare-pdf' && <ComparePdfPanel {...panelProps} />}
+        {tool.id === 'pdf-to-pdfa' && <PdfToPdfaPanel {...panelProps} />}
         {tool.id === 'workflows' && <WorkflowToolPanel {...panelProps} />}
+        {tool.id === 'ai-tools' && <AiToolsPanel {...panelProps} />}
 
         <ResultPanel
           outputs={outputs}

@@ -1,27 +1,59 @@
 import * as Comlink from 'comlink';
 import qpdfWasmUrl from '@neslinesli93/qpdf-wasm/dist/qpdf.wasm?url';
 import type {
+  CompressPdfOptions,
+  CompressResult,
   CropOptions,
+  ExtractedPageContent,
   ExtractPagesOptions,
   ImagesToPdfOptions,
   MergeOptions,
+  NewFormFieldSpec,
+  OcrPageData,
+  OfficeToPdfOptions,
   OrganizePagesOptions,
   PageNumbersOptions,
+  PdfEditAnnotation,
+  PdfFormFieldInfo,
   PdfInputFile,
   PdfLockStatus,
   PdfOutputFile,
+  PdfToPdfaOptions,
   ProgressCallback,
   ProtectPdfOptions,
+  RedactRegion,
   RemovePagesOptions,
   RepairPdfOptions,
   RotateOptions,
+  SignPdfOptions,
   SplitOptions,
   UnlockPdfOptions,
   WatermarkOptions,
   WorkflowStep,
 } from '../types.js';
+import { compressPdf } from '../tools/compress.js';
+import {
+  convertDocxToPdf,
+  convertHtmlToPdf,
+  convertPdfContentToDocx,
+  convertPdfContentToMarkdown,
+  convertPdfContentToXlsx,
+  convertPdfToPdfa,
+  convertPdfToPptx,
+  convertPptxToPdf,
+  convertXlsxToPdf,
+} from '../tools/conversions.js';
 import { addPageNumbers, cropPdf, rotatePdf, watermarkPdf } from '../tools/edit-basic.js';
+import {
+  addFormFieldsToPdf,
+  applyEditsToPdf,
+  applyIrreversibleRedaction,
+  fillPdfFormFields,
+  inspectPdfFormFields,
+  signPdfLocally,
+} from '../tools/edit-redact-sign-forms.js';
 import { imagesToPdf } from '../tools/images-to-pdf.js';
+import { embedOcrTextLayer } from '../tools/ocr.js';
 import {
   extractPages,
   mergePdfs,
@@ -100,6 +132,92 @@ export interface PdfWorkerApi {
     options?: RepairPdfOptions,
     onProgress?: ProgressCallback,
   ): Promise<PdfOutputFile>;
+  compressPdf(
+    file: PdfInputFile,
+    options: CompressPdfOptions,
+    onProgress?: ProgressCallback,
+    rasterizedPages?: Array<{ jpegBytes: Uint8Array; widthPt: number; heightPt: number }>,
+  ): Promise<CompressResult>;
+  applyEditsToPdf(
+    file: PdfInputFile,
+    annotations: PdfEditAnnotation[],
+    onProgress?: ProgressCallback,
+  ): Promise<PdfOutputFile>;
+  applyIrreversibleRedaction(
+    file: PdfInputFile,
+    flattenedPages: Array<{
+      pageIndex: number;
+      pngBytes: Uint8Array;
+      widthPt: number;
+      heightPt: number;
+    }>,
+    regions: RedactRegion[],
+    onProgress?: ProgressCallback,
+  ): Promise<PdfOutputFile>;
+  signPdfLocally(
+    file: PdfInputFile,
+    options: SignPdfOptions,
+    onProgress?: ProgressCallback,
+  ): Promise<PdfOutputFile>;
+  inspectPdfFormFields(file: PdfInputFile): Promise<PdfFormFieldInfo[]>;
+  fillPdfFormFields(
+    file: PdfInputFile,
+    values: Record<string, string | boolean>,
+    flatten: boolean,
+    onProgress?: ProgressCallback,
+  ): Promise<PdfOutputFile>;
+  addFormFieldsToPdf(
+    file: PdfInputFile,
+    specs: NewFormFieldSpec[],
+    onProgress?: ProgressCallback,
+  ): Promise<PdfOutputFile>;
+  embedOcrTextLayer(
+    file: PdfInputFile,
+    ocrPages: OcrPageData[],
+    onProgress?: ProgressCallback,
+  ): Promise<{ pdf: PdfOutputFile; extractedText: string }>;
+  convertPdfContentToMarkdown(
+    pages: ExtractedPageContent[],
+    originalFilename: string,
+  ): PdfOutputFile;
+  convertPdfContentToDocx(
+    pages: ExtractedPageContent[],
+    originalFilename: string,
+    onProgress?: ProgressCallback,
+  ): Promise<PdfOutputFile>;
+  convertPdfContentToXlsx(
+    pages: ExtractedPageContent[],
+    originalFilename: string,
+    onProgress?: ProgressCallback,
+  ): Promise<PdfOutputFile>;
+  convertPdfToPptx(
+    slides: Array<{ pageNumber: number; textLines: string[]; imageDataUrl?: string }>,
+    mode: 'editable' | 'visual',
+    originalFilename: string,
+    onProgress?: ProgressCallback,
+  ): Promise<PdfOutputFile>;
+  convertDocxToPdf(
+    file: PdfInputFile,
+    options?: OfficeToPdfOptions,
+    onProgress?: ProgressCallback,
+  ): Promise<PdfOutputFile>;
+  convertXlsxToPdf(
+    file: PdfInputFile,
+    options?: OfficeToPdfOptions,
+    onProgress?: ProgressCallback,
+  ): Promise<PdfOutputFile>;
+  convertPptxToPdf(file: PdfInputFile, onProgress?: ProgressCallback): Promise<PdfOutputFile>;
+  convertHtmlToPdf(
+    htmlContent: string,
+    filename?: string,
+    options?: OfficeToPdfOptions,
+    onProgress?: ProgressCallback,
+  ): Promise<PdfOutputFile>;
+  convertPdfToPdfa(
+    file: PdfInputFile,
+    options: PdfToPdfaOptions,
+    onProgress?: ProgressCallback,
+  ): Promise<PdfOutputFile>;
   runWorkflowOnFiles(
     files: PdfInputFile[],
     steps: WorkflowStep[],
@@ -123,6 +241,35 @@ const workerApi: PdfWorkerApi = {
   protectPdf: (file, options, onProgress) => protectPdf(file, options, onProgress, qpdfWasmUrl),
   unlockPdf: (file, options, onProgress) => unlockPdf(file, options, onProgress, qpdfWasmUrl),
   repairPdf: (file, options, onProgress) => repairPdf(file, options, onProgress, qpdfWasmUrl),
+  compressPdf: (file, options, onProgress, rasterizedPages) =>
+    compressPdf(file, options, onProgress, qpdfWasmUrl, rasterizedPages),
+  applyEditsToPdf: (file, annotations, onProgress) =>
+    applyEditsToPdf(file, annotations, onProgress),
+  applyIrreversibleRedaction: (file, flattenedPages, regions, onProgress) => {
+    const map = new Map(flattenedPages.map((p) => [p.pageIndex, p]));
+    return applyIrreversibleRedaction(file, map, regions, onProgress);
+  },
+  signPdfLocally: (file, options, onProgress) => signPdfLocally(file, options, onProgress),
+  inspectPdfFormFields: (file) => inspectPdfFormFields(file),
+  fillPdfFormFields: (file, values, flatten, onProgress) =>
+    fillPdfFormFields(file, values, flatten, onProgress),
+  addFormFieldsToPdf: (file, specs, onProgress) => addFormFieldsToPdf(file, specs, onProgress),
+  embedOcrTextLayer: (file, ocrPages, onProgress) => embedOcrTextLayer(file, ocrPages, onProgress),
+  convertPdfContentToMarkdown: (pages, originalFilename) =>
+    convertPdfContentToMarkdown(pages, originalFilename),
+  convertPdfContentToDocx: (pages, originalFilename, onProgress) =>
+    convertPdfContentToDocx(pages, originalFilename, onProgress),
+  convertPdfContentToXlsx: (pages, originalFilename, onProgress) =>
+    convertPdfContentToXlsx(pages, originalFilename, onProgress),
+  convertPdfToPptx: (slides, mode, originalFilename, onProgress) =>
+    convertPdfToPptx(slides, mode, originalFilename, onProgress),
+  convertDocxToPdf: (file, options, onProgress) => convertDocxToPdf(file, options, onProgress),
+  convertXlsxToPdf: (file, options, onProgress) => convertXlsxToPdf(file, options, onProgress),
+  convertPptxToPdf: (file, onProgress) => convertPptxToPdf(file, onProgress),
+  convertHtmlToPdf: (htmlContent, filename, options, onProgress) =>
+    convertHtmlToPdf(htmlContent, filename, options, onProgress),
+  convertPdfToPdfa: (file, options, onProgress) =>
+    convertPdfToPdfa(file, options, onProgress, qpdfWasmUrl),
   runWorkflowOnFiles: (files, steps, onProgress) =>
     runWorkflowOnFiles(files, steps, onProgress, qpdfWasmUrl),
   packageZip: (files, zipName) => packageOutputsAsZip(files, zipName),

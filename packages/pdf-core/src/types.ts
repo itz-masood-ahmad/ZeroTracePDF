@@ -39,14 +39,11 @@ export interface PdfOutputFile {
 export type ProgressCallback = (progress: number, message: string) => void;
 
 export interface PageTransformSpec {
-  /** Zero-based source page index */
   sourcePageIndex: number;
-  /** Additional clockwise rotation in degrees */
   rotation?: 0 | 90 | 180 | 270;
 }
 
 export interface MergeOptions {
-  /** Optional explicit page plan across input files; if omitted, all pages of all files are merged in order */
   pagePlan?: Array<{
     fileIndex: number;
     pageIndex: number;
@@ -57,13 +54,11 @@ export interface MergeOptions {
 export type SplitOptions =
   | {
       mode: 'ranges';
-      /** Comma-separated 1-indexed ranges, e.g. "1-3, 4-6, 7" (each group becomes one PDF) */
       ranges: string;
       mergeGroups?: boolean;
     }
   | {
       mode: 'every-n';
-      /** Split every N pages into separate PDFs */
       interval: number;
     }
   | {
@@ -71,14 +66,11 @@ export type SplitOptions =
     };
 
 export interface RemovePagesOptions {
-  /** 1-indexed page numbers to remove */
   pagesToRemove: number[];
 }
 
 export interface ExtractPagesOptions {
-  /** 1-indexed page numbers to extract */
   pagesToExtract: number[];
-  /** True = single PDF with extracted pages; False = one PDF per extracted page */
   mergeExtracted: boolean;
 }
 
@@ -88,7 +80,6 @@ export interface OrganizePagesOptions {
 
 export interface RotateOptions {
   angle: 90 | 180 | 270;
-  /** Optional 1-indexed pages; if omitted or empty, rotates all pages */
   pages?: number[];
 }
 
@@ -98,7 +89,6 @@ export interface CropOptions {
   marginBottom: number;
   marginLeft: number;
   unit: 'pt' | 'percent';
-  /** Optional 1-indexed pages; if omitted or empty, crops all pages */
   pages?: number[];
 }
 
@@ -109,7 +99,6 @@ export interface WatermarkOptions {
   rotation: number;
   position: 'center' | 'tiled' | 'top-left' | 'bottom-right';
   colorHex: string;
-  /** Optional 1-indexed pages; if omitted, stamps all pages */
   pages?: number[];
 }
 
@@ -137,17 +126,13 @@ export interface ProtectPdfPermissions {
 }
 
 export interface ProtectPdfOptions {
-  /** Optional password required to open the PDF (omit for permissions-only protection) */
   userPassword?: string;
-  /** Owner/permissions password required by PDF encryption specification */
   ownerPassword: string;
-  /** AES key length: 256 (default AES-256) or 128 (AES-128) */
   keyLength: 128 | 256;
   permissions: ProtectPdfPermissions;
 }
 
 export interface UnlockPdfOptions {
-  /** Authorized password if the PDF requires a user open password; optional for owner-only locks */
   password?: string;
 }
 
@@ -162,12 +147,154 @@ export interface RepairPdfOptions {
   linearize?: boolean;
 }
 
+export type CompressPreset = 'low' | 'recommended' | 'extreme';
+
+export interface CompressPdfOptions {
+  preset: CompressPreset;
+  stripMetadata?: boolean;
+}
+
+export interface CompressResult {
+  output: PdfOutputFile;
+  originalBytes: number;
+  compressedBytes: number;
+  savedPercent: number;
+}
+
+export type PdfEditAnnotation =
+  | {
+      id: string;
+      type: 'text';
+      pageIndex: number;
+      xNorm: number;
+      yNorm: number;
+      text: string;
+      fontSize: number;
+      colorHex: string;
+    }
+  | {
+      id: string;
+      type: 'rect';
+      pageIndex: number;
+      xNorm: number;
+      yNorm: number;
+      wNorm: number;
+      hNorm: number;
+      colorHex: string;
+      opacity: number;
+      filled: boolean;
+    }
+  | {
+      id: string;
+      type: 'ink';
+      pageIndex: number;
+      pointsNorm: Array<{ x: number; y: number }>;
+      colorHex: string;
+      strokeWidth: number;
+    }
+  | {
+      id: string;
+      type: 'image';
+      pageIndex: number;
+      xNorm: number;
+      yNorm: number;
+      wNorm: number;
+      hNorm: number;
+      imageBytes: Uint8Array;
+    };
+
+export interface RedactRegion {
+  id: string;
+  pageIndex: number;
+  xNorm: number;
+  yNorm: number;
+  wNorm: number;
+  hNorm: number;
+}
+
+export interface SignPdfOptions {
+  pageIndex: number;
+  xNorm: number;
+  yNorm: number;
+  wNorm: number;
+  hNorm: number;
+  signaturePngBytes: Uint8Array;
+  signerName?: string;
+  reason?: string;
+  certificateLabel?: string;
+  embedDigestStamp: boolean;
+}
+
+export interface PdfFormFieldInfo {
+  name: string;
+  type: 'text' | 'checkbox' | 'dropdown' | 'radio' | 'unknown';
+  value: string | boolean;
+  options?: string[];
+}
+
+export interface NewFormFieldSpec {
+  id: string;
+  pageIndex: number;
+  type: 'text' | 'checkbox';
+  name: string;
+  xNorm: number;
+  yNorm: number;
+  wNorm: number;
+  hNorm: number;
+  defaultValue?: string | boolean;
+}
+
+export interface OcrWordBox {
+  text: string;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+export interface OcrPageData {
+  pageIndex: number;
+  imageWidthPx: number;
+  imageHeightPx: number;
+  words: OcrWordBox[];
+  fullText: string;
+}
+
+export interface ExtractedSpan {
+  text: string;
+  x: number;
+  y: number;
+  fontSize: number;
+  bold: boolean;
+}
+
+export interface ExtractedPageContent {
+  pageNumber: number;
+  width: number;
+  height: number;
+  spans: ExtractedSpan[];
+  lines: Array<{ text: string; fontSize: number; bold: boolean; y: number }>;
+  fullText: string;
+}
+
+export interface PdfToPdfaOptions {
+  conformance: '1b' | '2b';
+  title?: string;
+  author?: string;
+}
+
+export interface OfficeToPdfOptions {
+  pageSize: 'a4' | 'letter';
+  marginPt: number;
+}
+
 export type WorkflowStep =
   | { id: string; type: 'rotate'; label: string; options: RotateOptions }
   | { id: string; type: 'crop'; label: string; options: CropOptions }
   | { id: string; type: 'watermark'; label: string; options: WatermarkOptions }
   | { id: string; type: 'page-numbers'; label: string; options: PageNumbersOptions }
   | { id: string; type: 'repair'; label: string; options: RepairPdfOptions }
+  | { id: string; type: 'compress'; label: string; options: CompressPdfOptions }
   | { id: string; type: 'protect'; label: string; options: ProtectPdfOptions }
   | { id: string; type: 'unlock'; label: string; options: UnlockPdfOptions };
 

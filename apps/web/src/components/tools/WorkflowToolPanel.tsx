@@ -50,6 +50,13 @@ function createDefaultStep(type: WorkflowStep['type']): WorkflowStep {
       };
     case 'repair':
       return { id, type: 'repair', label: 'Repair & Linearize', options: { linearize: true } };
+    case 'compress':
+      return {
+        id,
+        type: 'compress',
+        label: 'Compress (Lossless)',
+        options: { preset: 'low', stripMetadata: true },
+      };
     case 'protect':
       return {
         id,
@@ -198,6 +205,7 @@ export function WorkflowToolPanel({ files, onComplete }: ToolPanelProps) {
               ['crop', 'Crop'],
               ['watermark', 'Watermark'],
               ['page-numbers', 'Page Numbers'],
+              ['compress', 'Compress'],
               ['repair', 'Repair'],
               ['protect', 'Lock AES-256'],
             ] as const

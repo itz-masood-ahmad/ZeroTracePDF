@@ -26,7 +26,7 @@ test.describe('GitHub Pages Subpath & Zero-Network Privacy Audit', () => {
     });
 
     await page.goto('./');
-    await expect(page.getByText('LocalPDF').first()).toBeVisible();
+    await expect(page.getByText('LocalLeaf').first()).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Lock / Protect PDF' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Unlock PDF' })).toBeVisible();
     expect(errors).toEqual([]);
@@ -204,6 +204,59 @@ test.describe('GitHub Pages Subpath & Zero-Network Privacy Audit', () => {
     });
     await expect(page.locator('img[alt="Page 1"]')).toBeVisible({ timeout: 15000 });
     await expect(page.locator('img[alt="Page 2"]')).toBeVisible({ timeout: 15000 });
+
+    expect(externalRequests).toEqual([]);
+  });
+
+  test('compresses PDF, converts PDF to Markdown, and runs XSS-safe HTML to PDF locally', async ({
+    page,
+    baseURL,
+  }) => {
+    const origin = new URL(baseURL!).origin;
+    const externalRequests: string[] = [];
+
+    page.on('request', (req) => {
+      const url = req.url();
+      if (!url.startsWith(origin) && !url.startsWith('blob:') && !url.startsWith('data:')) {
+        externalRequests.push(url);
+      }
+    });
+
+    const samplePdf = await makePdfBuffer(2);
+
+    // 1. Compress PDF
+    await page.goto('./#/tools/compress-pdf');
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'large-sample.pdf',
+      mimeType: 'application/pdf',
+      buffer: samplePdf,
+    });
+    await page.getByRole('button', { name: 'Compress PDF' }).click();
+    await expect(page.getByText(/Ready — Processed 100% Locally/)).toBeVisible({ timeout: 20000 });
+
+    // 2. PDF to Markdown
+    await page.goto('./#/tools/pdf-to-markdown');
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'notes.pdf',
+      mimeType: 'application/pdf',
+      buffer: samplePdf,
+    });
+    await page.getByRole('button', { name: 'Convert PDF to Markdown' }).click();
+    await expect(page.getByText(/Ready — Processed 100% Locally/)).toBeVisible({ timeout: 20000 });
+    await expect(page.getByText(/E2E Page 1/)).toBeVisible();
+
+    // 3. HTML to PDF (verify XSS script tags never execute)
+    let alertTriggered = false;
+    page.on('dialog', () => {
+      alertTriggered = true;
+    });
+    await page.goto('./#/tools/html-to-pdf');
+    await page
+      .locator('textarea')
+      .fill('<h1>Secure Doc</h1><p>Safe Paragraph</p><script>window.alert("xss")</script>');
+    await page.getByRole('button', { name: 'Convert HTML to PDF' }).click();
+    await expect(page.getByText(/Ready — Processed 100% Locally/)).toBeVisible({ timeout: 20000 });
+    expect(alertTriggered).toBe(false);
 
     expect(externalRequests).toEqual([]);
   });

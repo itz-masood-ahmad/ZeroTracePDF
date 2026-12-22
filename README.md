@@ -1,31 +1,119 @@
-# LocalPDF — Zero-Data, Free, Client-Side PDF & Android Suite
+<div align="center">
 
-A privacy-first, zero-database replacement for iLovePDF designed to run **100% client-side** on **GitHub Pages (`https://<user>.github.io/<repo>/`)** and as an offline **PWA / Capacitor Android App**.
+# LocalLeaf — Zero-Data, 100% Client-Side PDF & Android Suite
 
-## Core Guarantees
+**A complete, free, zero-database iLovePDF replacement that processes every document strictly on your device.**
 
-- **Zero Database & Zero Uploads:** Every PDF operation runs locally in volatile browser memory (`ArrayBuffer` + Emscripten `MEMFS`) inside isolated Web Workers that terminate after each job.
-- **\$0 Recurring Cost:** Hosted statically on GitHub Pages with GitHub Actions CI/CD and GitHub Releases for Android APKs.
-- **Permissive Open-Source Stack:** MIT / Apache-2.0 / MPL-2.0 (`pdf-lib`, `PDF.js`, `@neslinesli93/qpdf-wasm`, `fflate`, `Comlink`, Workbox PWA + COOP/COEP).
+[![CI Quality & Zero-Network Audit](https://github.com/itz-masood-ahmad/LocalLeaf/actions/workflows/ci.yml/badge.svg)](https://github.com/itz-masood-ahmad/LocalLeaf/actions/workflows/ci.yml)
+[![Deploy GitHub Pages](https://github.com/itz-masood-ahmad/LocalLeaf/actions/workflows/deploy-pages.yml/badge.svg)](https://github.com/itz-masood-ahmad/LocalLeaf/actions/workflows/deploy-pages.yml)
+[![Android APK Build](https://github.com/itz-masood-ahmad/LocalLeaf/actions/workflows/build-android.yml/badge.svg)](https://github.com/itz-masood-ahmad/LocalLeaf/actions/workflows/build-android.yml)
+[![CodeQL Security](https://github.com/itz-masood-ahmad/LocalLeaf/actions/workflows/codeql.yml/badge.svg)](https://github.com/itz-masood-ahmad/LocalLeaf/actions/workflows/codeql.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-emerald.svg)](./LICENSE)
 
-## Phase 1 Features (Implemented Now)
+[Live Webapp (GitHub Pages)](https://itz-masood-ahmad.github.io/LocalLeaf/) •
+[Report a Bug](https://github.com/itz-masood-ahmad/LocalLeaf/issues/new/choose) •
+[Submit a Pull Request](https://github.com/itz-masood-ahmad/LocalLeaf/pulls) •
+[Feedback & Discussions](https://github.com/itz-masood-ahmad/LocalLeaf/discussions) •
+[Android Releases](https://github.com/itz-masood-ahmad/LocalLeaf/releases)
 
-- **Lock / Protect PDF:** AES-256 & AES-128 password encryption with granular print, copy, and modify restrictions (`qpdf-wasm`).
-- **Unlock PDF:** Automatic inspection distinguishing owner-only locks (zero-password unlock) from open-password encryption (local authorized decryption).
-- **Organize & Edit:** Merge PDF, Split PDF (ranges, fixed intervals, single pages to ZIP), Remove Pages, Extract Pages, Organize PDF (thumbnail reorder/rotate/duplicate/delete), Rotate, Crop, Watermark, Page Numbers, Repair & Linearize.
-- **Convert:** JPG/PNG/WebP to PDF and PDF to JPG/PNG (with ZIP archive export).
-- **Custom Workflows:** Chain multi-step PDF pipelines in memory and export/import portable JSON workflow definitions.
+</div>
 
-## Quick Start
+---
 
-```bash
-npm install
-npm run dev
+## Why LocalLeaf?
+
+Traditional PDF sites upload your confidential contracts, IDs, and spreadsheets to remote servers. **LocalLeaf** has **no backend server**, **no database**, **no file uploads**, and **\$0 hosting cost**:
+
+- **100% Client-Side Execution:** Powered by WebAssembly (`qpdf-wasm`, `Tesseract.js`, `PDF.js`), `pdf-lib`, and native Android plugins.
+- **Zero Data Persistence:** Files stay strictly inside volatile memory (`ArrayBuffer` / Emscripten `MEMFS`) and isolated Web Workers that call `worker.terminate()` immediately after completion.
+- **Free Forever & Open Source:** Permissive MIT / Apache-2.0 / BSD stack hosted statically on GitHub Pages + free APK builds via GitHub Actions.
+
+```mermaid
+flowchart LR
+    User["Browser / Android App"] --> UI["React + Tailwind PWA"]
+    UI --> SW["Workbox PWA + COOP/COEP Service Worker"]
+    UI --> Worker["Isolated Comlink Web Worker (Terminated After Job)"]
+    Worker --> Engines["pdf-lib + qpdf-wasm + PDF.js + Tesseract.js + Office Parsers"]
+    UI --> Native["Android Capacitor Bridge: ML Kit Scanner, PDFBox, WebView Print, FLAG_SECURE"]
+    GHP["GitHub Pages (Static Files Only)"] -.-> |"Serves App Shell Only"| User
 ```
 
-### Verification Commands
+---
+
+## Complete Feature Suite (29 Tools Across 7 Categories)
+
+| Category             | Tools Included                                                                                                                                                                                                                                            | Client-Side Engine (Web)                                 | Android Native Acceleration                               |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | --------------------------------------------------------- |
+| **Security & Lock**  | **Lock / Protect PDF (AES-256 & AES-128)**, **Unlock PDF** (auto-strip owner locks or decrypt user passwords), **Redact PDF** (irreversible raster burn-in + metadata scrub), **Sign PDF** (draw/type/upload + WebCrypto SHA-256 stamp), **PDF to PDF/A** | `qpdf-wasm`, `pdf-lib`, Canvas raster burn-in, WebCrypto | `qpdf` NDK / `PDFBox-Android`, `FLAG_SECURE` screen guard |
+| **Organize PDF**     | **Merge PDF**, **Split PDF** (ranges / every-N / single pages to ZIP), **Remove Pages**, **Extract Pages**, **Organize PDF** (visual thumbnail reorder/rotate/duplicate/delete), **Scan to PDF**                                                          | `pdf-lib`, `PDF.js`, `fflate`, WebRTC + B&W filters      | **ML Kit Document Scanner** + `PDFBox-Android`            |
+| **Optimize & OCR**   | **Compress PDF** (Low / Recommended / Extreme presets), **OCR PDF** (100% offline English `Tesseract.js` + bundled model), **Repair PDF**                                                                                                                 | `qpdf-wasm`, `Tesseract.js` WASM, `PDF.js`               | `PDFBox-Android`, `Tesseract` / ML Kit                    |
+| **Edit & Forms**     | **Edit PDF** (text, highlight, freehand ink, images), **Rotate PDF**, **Crop PDF**, **Watermark PDF**, **Page Numbers**, **PDF Forms** (inspect/fill/flatten/create AcroForms), **Compare PDF** (visual pixel diff + text diff)                           | `PDF.js`, `pdf-lib`, `pixelmatch`, Canvas                | Compose / WebView Canvas + `PDFBox-Android`               |
+| **Convert to PDF**   | **JPG / PNG / WebP to PDF**, **Word / Excel / PowerPoint to PDF** (`.docx`, `.xlsx`, `.pptx`), **HTML to PDF** (XSS-sanitized)                                                                                                                            | `pdf-lib`, `mammoth`, `read-excel-file`, `fflate`        | `ImageDecoder`, Android `WebView` Live URL Print          |
+| **Convert from PDF** | **PDF to JPG / PNG**, **PDF to Word (`.docx`)**, **PDF to Excel (`.xlsx`)**, **PDF to PowerPoint (`.pptx`)**, **PDF to Markdown (`.md`)**                                                                                                                 | `PDF.js`, `docx`, `write-excel-file`, `pptxgenjs`        | Android `PdfRenderer` + `PDFBox-Android`                  |
+| **Workflows & AI**   | **Custom Workflows** (in-memory multi-step pipeline + JSON export/import), **AI Summarize** (Chrome Built-in On-Device AI + offline TextRank)                                                                                                             | In-Memory Runner, Chrome Built-in AI / TextRank          | `WorkManager` + On-Device AI                              |
+
+---
+
+## Security Architecture (Even Without a Database)
+
+Even without a backend or database, client-side document apps must defend against XSS, memory residue, malicious files, and network leaks:
+
+- **Strict Content Security Policy (CSP):** `connect-src 'self' blob: data:`, `object-src 'none'`, `base-uri 'self'` blocks unauthorized outbound traffic.
+- **Automated Zero-Network CI Audit:** Every PR executes Playwright against the production bundle and fails if a single external HTTP request fires during PDF processing.
+- **Memory Hygiene (`wipeByteBuffer` + "Wipe RAM"):** Sensitive byte arrays are zeroed (`bytes.fill(0)`) on reset, workers terminate immediately after tasks, and the navbar **Wipe RAM** control flushes all in-memory state.
+- **Irreversible Redaction:** Redacted pages are rasterized into flat PNG bitmaps and all PDF metadata fields are scrubbed so redacted text cannot be copy-pasted from beneath black boxes.
+- **Path-Traversal & XSS Hardening:** Filenames are stripped of `../` and unsafe control chars via `sanitizeFilename()`; HTML inputs are scrubbed of `<script>`, `<object>`, event handlers, and `javascript:` URIs before sandboxed `<iframe sandbox="">` rendering.
+- **Android Hardening:** `android:allowBackup="false"`, `usesCleartextTraffic="false"`, and optional `FLAG_SECURE` screen-capture protection.
+
+See [SECURITY.md](./SECURITY.md) for full details and vulnerability reporting.
+
+---
+
+## Git Branching & DevOps Safeguards
+
+LocalLeaf follows a strict **GitFlow** lifecycle designed to keep `main` (production) protected at all times:
+
+```mermaid
+flowchart LR
+    Feat["feature/* or fix/*"] -->|"PR + CI Required"| Dev["develop (Integration & Staging)"]
+    Dev -->|"release/vX.Y.Z"| Main["main (Protected Production)"]
+    Main -->|"GitHub Actions"| Pages["GitHub Pages (itz-masood-ahmad.github.io/LocalLeaf/)"]
+    Main -->|"Tag vX.Y.Z"| Release["GitHub Releases (Signed Android APK & AAB)"]
+    Hotfix["hotfix/*"] -->|"Urgent PR"| Main
+    Hotfix -->|"Back-merge"| Dev
+```
+
+| Branch                        | Role                                                                                            | Safeguards                                                                                                                                                                         |
+| ----------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`main`**                    | **Production Branch** (auto-deploys GitHub Pages & signed releases)                             | Protected: PR required, 1+ approval, passing CI checks (`Lint, Typecheck & Unit Tests` + `Subpath Build, Size Guard & Zero-Network E2E`), force-push disabled, deletions disabled. |
+| **`develop`**                 | **Development / Integration Branch** (all features merge here first; builds Debug Android APKs) | Protected: CI checks required before merge, force-push disabled.                                                                                                                   |
+| **`feature/*`** / **`fix/*`** | Day-to-day feature & bug branches forked from `develop`                                         | Conventional Commits enforced via `.githooks/commit-msg`.                                                                                                                          |
+| **`hotfix/*`**                | Emergency production patches forked from `main`                                                 | Merged back into both `main` and `develop`.                                                                                                                                        |
+
+To apply GitHub branch protection rules and enable GitHub Pages via GitHub CLI (`gh`):
 
 ```bash
+bash scripts/setup-github-safeguards.sh
+```
+
+See [DEVOPS.md](./DEVOPS.md) for full CI/CD and Android signing secrets setup.
+
+---
+
+## Local Development & Verification
+
+```bash
+# 1. Install dependencies
+npm install
+
+# 2. Enable local Git commit & pre-push hooks
+git config core.hooksPath .githooks
+
+# 3. Start local web dev server
+npm run dev
+
+# 4. Run full verification suite
+npm run format:check
 npm run lint
 npm run typecheck
 npm test
@@ -34,6 +122,27 @@ npm run check:pages
 npm run test:e2e
 ```
 
-## DevOps & Git Branching
+### Android Build (Capacitor)
 
-See [DEVOPS.md](./DEVOPS.md) for the full `main` / `develop` / `feature/*` / `release/*` / `hotfix/*` branching workflow, GitHub Pages subpath deployment, and Android release secrets setup.
+```bash
+npm run cap:sync
+cd apps/android && ./gradlew assembleDebug
+```
+
+---
+
+## Community, Feedback & Contributions
+
+External contributors and feedback are always welcome!
+
+- **Report Bugs / Request Tools:** [Open an Issue](https://github.com/itz-masood-ahmad/LocalLeaf/issues/new/choose)
+- **Contribute Code:** Fork from `develop`, follow [CONTRIBUTING.md](./CONTRIBUTING.md), and [open a Pull Request](https://github.com/itz-masood-ahmad/LocalLeaf/pulls) targeting `develop`.
+- **Feedback & Ideas:** [Start a Discussion](https://github.com/itz-masood-ahmad/LocalLeaf/discussions)
+- **Security Reports:** [Submit a Private Security Advisory](https://github.com/itz-masood-ahmad/LocalLeaf/security/advisories/new) or email **career.masood@gmail.com**
+- **Maintainer:** Masood Ahmad ([GitHub](https://github.com/itz-masood-ahmad) • `career.masood@gmail.com`)
+
+---
+
+## License
+
+Released under the [MIT License](./LICENSE).
