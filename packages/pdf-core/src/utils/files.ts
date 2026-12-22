@@ -1,0 +1,61 @@
+import { zipSync } from 'fflate';
+import type { PdfOutputFile } from '../types.js';
+
+export function stripPdfExtension(filename: string): string {
+  return filename.replace(/\.pdf$/i, '') || 'document';
+}
+
+export function buildOutputFilename(originalName: string, suffix: string, ext = 'pdf'): string {
+  const base = originalName.replace(/\.[^.]+$/, '') || 'document';
+  return `${base}-${suffix}.${ext}`;
+}
+
+export function packageOutputsAsZip(
+  files: PdfOutputFile[],
+  zipName = 'localpdf-output.zip',
+): PdfOutputFile {
+  const entries: Record<string, Uint8Array> = {};
+  const usedNames = new Set<string>();
+
+  for (const file of files) {
+    let candidate = file.name;
+    let counter = 1;
+    while (usedNames.has(candidate)) {
+      const dotIdx = file.name.lastIndexOf('.');
+      const stem = dotIdx > 0 ? file.name.slice(0, dotIdx) : file.name;
+      const ext = dotIdx > 0 ? file.name.slice(dotIdx) : '';
+      candidate = `${stem}-${counter}${ext}`;
+      counter += 1;
+    }
+    usedNames.add(candidate);
+    entries[candidate] = file.bytes;
+  }
+
+  const zipped = zipSync(entries, { level: 6 });
+  return {
+    name: zipName,
+    bytes: zipped,
+    mimeType: 'application/zip',
+  };
+}
+
+export function parseHexColor(hex: string): { r: number; g: number; b: number } {
+  const cleaned = hex.replace('#', '').trim();
+  const normalized =
+    cleaned.length === 3
+      ? cleaned
+          .split('')
+          .map((ch) => ch + ch)
+          .join('')
+      : cleaned;
+
+  if (!/^[0-9a-fA-F]{6}$/.test(normalized)) {
+    return { r: 0.4, g: 0.4, b: 0.4 };
+  }
+
+  return {
+    r: parseInt(normalized.slice(0, 2), 16) / 255,
+    g: parseInt(normalized.slice(2, 4), 16) / 255,
+    b: parseInt(normalized.slice(4, 6), 16) / 255,
+  };
+}
