@@ -4,6 +4,16 @@ export interface LocalLeafNativePlugin {
   scanDocument(): Promise<{ imagesBase64: string[] }>;
   printLiveUrlToPdf(options: { url: string }): Promise<{ started: boolean }>;
   setSecureScreen(options: { enabled: boolean }): Promise<{ enabled: boolean }>;
+  shareFile(options: {
+    filename: string;
+    mimeType: string;
+    dataBase64: string;
+  }): Promise<{ started: boolean }>;
+  openFileWithApp(options: {
+    filename: string;
+    mimeType: string;
+    dataBase64: string;
+  }): Promise<{ started: boolean }>;
 }
 
 const LocalLeafNative = registerPlugin<LocalLeafNativePlugin>('LocalLeafNative');
@@ -35,4 +45,42 @@ export async function toggleNativeSecureScreen(enabled: boolean): Promise<boolea
   if (!isNativeAndroidApp()) return false;
   const res = await LocalLeafNative.setSecureScreen({ enabled });
   return res.enabled;
+}
+
+function uint8ArrayToBase64(bytes: Uint8Array): string {
+  const chunkSize = 0x8000;
+  const chunks: string[] = [];
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const slice = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
+    chunks.push(String.fromCharCode(...slice));
+  }
+  return btoa(chunks.join(''));
+}
+
+export async function shareNativeOutputFile(
+  filename: string,
+  mimeType: string,
+  bytes: Uint8Array,
+): Promise<boolean> {
+  if (!isNativeAndroidApp()) return false;
+  const res = await LocalLeafNative.shareFile({
+    filename,
+    mimeType,
+    dataBase64: uint8ArrayToBase64(bytes),
+  });
+  return res.started;
+}
+
+export async function openNativeOutputFile(
+  filename: string,
+  mimeType: string,
+  bytes: Uint8Array,
+): Promise<boolean> {
+  if (!isNativeAndroidApp()) return false;
+  const res = await LocalLeafNative.openFileWithApp({
+    filename,
+    mimeType,
+    dataBase64: uint8ArrayToBase64(bytes),
+  });
+  return res.started;
 }
