@@ -6,17 +6,19 @@ This document defines the end-to-end Git branching model, CI/CD pipelines, GitHu
 
 ## 1. Git Branching Strategy
 
-| Branch | Purpose | Merges From | Merges Into | Automated Actions |
-| --- | --- | --- | --- | --- |
-| `main` | **Production** (always deployable) | `release/*`, `develop`, `hotfix/*` | — | Runs full CI + deploys to **GitHub Pages** (`https://<user>.github.io/<repo>/`) |
-| `develop` | **Integration / Staging** | `feature/*`, `fix/*`, `hotfix/*` | `release/*` or `main` | Runs full CI + uploads Web build artifact & Debug Android APK |
-| `feature/<scope>` | New tool or enhancement (e.g. `feature/ocr-pdf`) | `develop` | `develop` (PR) | Runs `ci.yml` (lint, typecheck, tests, E2E zero-network check, bundle guard) |
-| `fix/<scope>` | Non-urgent bug fix | `develop` | `develop` (PR) | Runs `ci.yml` |
-| `release/vX.Y.Z` | Release stabilization & changelog | `develop` | `main` & `develop` | Runs `ci.yml` |
-| `hotfix/<scope>` | Critical production patch | `main` | `main` & `develop` | Runs `ci.yml` + triggers Pages deploy on merge to `main` |
+| Branch            | Purpose                                          | Merges From                        | Merges Into           | Automated Actions                                                               |
+| ----------------- | ------------------------------------------------ | ---------------------------------- | --------------------- | ------------------------------------------------------------------------------- |
+| `main`            | **Production** (always deployable)               | `release/*`, `develop`, `hotfix/*` | —                     | Runs full CI + deploys to **GitHub Pages** (`https://<user>.github.io/<repo>/`) |
+| `develop`         | **Integration / Staging**                        | `feature/*`, `fix/*`, `hotfix/*`   | `release/*` or `main` | Runs full CI + uploads Web build artifact & Debug Android APK                   |
+| `feature/<scope>` | New tool or enhancement (e.g. `feature/ocr-pdf`) | `develop`                          | `develop` (PR)        | Runs `ci.yml` (lint, typecheck, tests, E2E zero-network check, bundle guard)    |
+| `fix/<scope>`     | Non-urgent bug fix                               | `develop`                          | `develop` (PR)        | Runs `ci.yml`                                                                   |
+| `release/vX.Y.Z`  | Release stabilization & changelog                | `develop`                          | `main` & `develop`    | Runs `ci.yml`                                                                   |
+| `hotfix/<scope>`  | Critical production patch                        | `main`                             | `main` & `develop`    | Runs `ci.yml` + triggers Pages deploy on merge to `main`                        |
 
 ### Conventional Commits
+
 Use structured commit messages so releases and changelogs stay traceable:
+
 - `feat(lock): add AES-256 permissions matrix`
 - `fix(split): preserve zero-indexed page range validation`
 - `ci(pages): enforce 45MB GitHub Pages chunk threshold`
@@ -24,6 +26,7 @@ Use structured commit messages so releases and changelogs stay traceable:
 - `test(e2e): verify zero outbound requests during unlock`
 
 Local Git hooks in `.githooks/` validate commit message format (`commit-msg`) and run lint/typecheck before pushing (`pre-push`). Activate them once per clone:
+
 ```bash
 git config core.hooksPath .githooks
 ```
@@ -58,6 +61,6 @@ Once you create your repository on GitHub (e.g., `https://github.com/<user>/<rep
 ## 3. GitHub Pages Deployment Guardrails
 
 1. **100 MB Per-File Limit (No Git LFS):** GitHub Pages does not serve Git LFS files. Our CI script (`scripts/check-pages-limits.mjs`) fails the build if **any single file in `dist/` exceeds 45 MB** or total `dist/` exceeds **900 MB**.
-2. **Subpath Safety:** Never hardcode `/assets/...` or `/workers/...`. Always use `import.meta.env.BASE_URL` and relative `./coi-serviceworker.js` references.
-3. **Cross-Origin Isolation:** `coi-serviceworker.js` injects `COOP` / `COEP` headers in the browser so multi-threaded WASM (`SharedArrayBuffer`) runs cleanly on GitHub Pages.
+2. **Subpath Safety:** Never hardcode `/assets/...` or `/workers/...`. Always use `import.meta.env.BASE_URL` and relative `./` paths.
+3. **Cross-Origin Isolation & Offline PWA:** A unified Workbox Service Worker (`apps/web/src/sw.ts`) caches offline assets AND injects `COOP` / `COEP` headers in the browser so multi-threaded WASM (`SharedArrayBuffer`) runs cleanly on GitHub Pages with zero competing service worker registrations.
 4. **Zero-Network Privacy Audit:** Playwright tests fail CI if any HTTP request leaves the local app origin while processing PDFs.

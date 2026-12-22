@@ -45,7 +45,9 @@ if (oversized.length > 0) {
 }
 
 if (totalBytes > MAX_TOTAL_BYTES) {
-  console.error(`FAIL: Total site bundle (${formatMB(totalBytes)}) exceeds 900 MB safety threshold.`);
+  console.error(
+    `FAIL: Total site bundle (${formatMB(totalBytes)}) exceeds 900 MB safety threshold.`,
+  );
   process.exit(1);
 }
 
