@@ -1,6 +1,6 @@
 # DevOps Lifecycle & Branching Guide
 
-This document defines the end-to-end Git branching model, CI/CD pipelines, GitHub Pages subpath deployment, and Android release automation for **LocalPDF**.
+This document defines the end-to-end Git branching model, CI/CD pipelines, GitHub Pages subpath deployment, and Android release automation for **LocalLeaf**.
 
 ---
 
@@ -45,14 +45,25 @@ Once you create your repository on GitHub (e.g., `https://github.com/<user>/<rep
    ```
 2. **Apply Branch Protection Safeguards & GitHub Pages Source (Recommended):**
    Run the automated setup script with GitHub CLI (`gh auth login` first):
+
+   Windows (PowerShell):
+
+   ```powershell
+   .\scripts\setup-github-safeguards.ps1
+   ```
+
+   macOS / Linux (Bash):
+
    ```bash
    bash scripts/setup-github-safeguards.sh
    ```
+
    Or configure manually in **Settings -> Branches**:
    - Protect `main`: Require pull request before merging (1+ approval), require status checks (`Lint, Typecheck & Unit Tests`, `Subpath Build, Size Guard & Zero-Network E2E`), enforce for administrators, disable force pushes & deletions.
    - Protect `develop`: Require CI status checks before merging, disable force pushes.
    - Under **Settings -> Pages -> Build and deployment -> Source**, select **GitHub Actions** (`https://itz-masood-ahmad.github.io/LocalLeaf/`).
    - `VITE_BASE_PATH` is automatically set to `/LocalLeaf/` inside `.github/workflows/deploy-pages.yml`.
+
 3. **Configure Android Release Secrets (for Phase 4 Signed APK/AAB Releases):**
    - `ANDROID_KEYSTORE_BASE64`: Base64-encoded `.jks` signing keystore
    - `ANDROID_KEYSTORE_PASSWORD`: Keystore password

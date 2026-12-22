@@ -92,7 +92,13 @@ flowchart LR
 
 To apply GitHub branch protection rules and enable GitHub Pages via GitHub CLI (`gh`):
 
+```powershell
+# Windows (PowerShell)
+.\scripts\setup-github-safeguards.ps1
+```
+
 ```bash
+# macOS / Linux (Bash)
 bash scripts/setup-github-safeguards.sh
 ```
 
@@ -126,8 +132,9 @@ npm run test:e2e
 
 ```bash
 npm run cap:sync
-cd apps/android && ./gradlew assembleDebug
 ```
+
+Then build locally via Android Studio (`npm run cap:open:android`), Gradle (`cd apps/android && .\gradlew.bat assembleDebug` on Windows or `./gradlew assembleDebug` on macOS/Linux), or let GitHub Actions build `localleaf-debug-apk` automatically on pushes to `develop`.
 
 ---
 
