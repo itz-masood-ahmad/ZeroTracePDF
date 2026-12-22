@@ -1,26 +1,42 @@
 {
-  "name": "localpdf-monorepo",
+  "name": "zerotracepdf",
   "version": "0.2.0",
   "private": true,
-  "type": "module",
+  "description": "Zero-data, 100% client-side PDF toolkit for the web and Android.",
+  "homepage": "https://itz-masood-ahmad.github.io/ZeroTracePDF/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/itz-masood-ahmad/ZeroTracePDF.git"
+  },
+  "bugs": {
+    "url": "https://github.com/itz-masood-ahmad/ZeroTracePDF/issues"
+  },
   "license": "MIT",
+  "type": "module",
   "workspaces": [
     "packages/*",
     "apps/web"
   ],
   "scripts": {
-    "dev": "npm --workspace=@localpdf/web run dev",
-    "preview": "npm --workspace=@localpdf/web run preview",
-    "build": "npm --workspace=@localpdf/pdf-core run build && npm --workspace=@localpdf/web run build",
+    "dev": "npm --workspace=@zerotracepdf/web run dev",
+    "preview": "npm --workspace=@zerotracepdf/web run preview",
+    "build": "npm --workspace=@zerotracepdf/pdf-core run build && npm --workspace=@zerotracepdf/web run build",
     "cap:sync": "npm run build && npx cap sync android",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "npm --workspace=@localpdf/pdf-core run typecheck && npm --workspace=@localpdf/web run typecheck",
+    "typecheck": "npm --workspace=@zerotracepdf/pdf-core run typecheck && npm --workspace=@zerotracepdf/web run typecheck",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "node scripts/run-e2e.mjs",
-    "check:pages": "node scripts/check-pages-limits.mjs apps/web/dist"
+    "test:e2e": "node scripts/ci/run-e2e.mjs",
+    "check:pages": "node scripts/ci/check-pages-limits.mjs apps/web/dist"
+  },
+  "prettier": {
+    "semi": true,
+    "singleQuote": true,
+    "trailingComma": "all",
+    "printWidth": 100,
+    "tabWidth": 2
   },
   "dependencies": {
     "@capacitor/core": "^9.2.0"
@@ -37,5 +53,9 @@
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.77.0",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "glob": "^15.0.9",
+    "image-size": "^2.0.3"
   }
 }

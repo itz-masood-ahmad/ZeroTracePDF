@@ -8,7 +8,7 @@ import {
   RotateCcw,
   Share2,
 } from 'lucide-react';
-import { wipeByteBuffer, type PdfOutputFile } from '@localpdf/pdf-core';
+import { wipeByteBuffer, type PdfOutputFile } from '@zerotracepdf/pdf-core';
 import { isNativeAndroidApp } from '../lib/android-bridge.js';
 import {
   formatBytes,

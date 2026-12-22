@@ -5,7 +5,7 @@ import type {
   MetadataFields,
   MetadataInspectResult,
   NupImpositionOptions,
-} from '@localpdf/pdf-core';
+} from '@zerotracepdf/pdf-core';
 import { fileToPdfInput, runPdfWorkerTask } from '../../lib/pdf-client.js';
 import { renderPdfPagesToImages } from '../../lib/pdf-render.js';
 import { ActionFooter } from './ActionFooter.js';

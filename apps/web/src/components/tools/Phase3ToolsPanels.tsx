@@ -6,7 +6,7 @@ import {
   type OfficeToPdfOptions,
   type PdfOutputFile,
   type PdfToPdfaOptions,
-} from '@localpdf/pdf-core';
+} from '@zerotracepdf/pdf-core';
 import {
   isNativeAndroidApp,
   runNativeDocumentScanner,

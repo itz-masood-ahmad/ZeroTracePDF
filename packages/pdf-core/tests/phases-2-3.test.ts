@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
-import { zipSync } from 'fflate';
+import { unzipSync, zipSync } from 'fflate';
 import readXlsxFile from 'read-excel-file/universal-single-thread';
 import {
   addFormFieldsToPdf,
@@ -21,6 +21,7 @@ import {
   embedOcrTextLayer,
   fillPdfFormFields,
   inspectPdfFormFields,
+  packageOutputsAsZip,
   sanitizeFilename,
   sanitizeHtmlForStaticRender,
   signPdfLocally,
@@ -68,6 +69,41 @@ describe('Security hygiene guards', () => {
     expect(clean).not.toContain('<script');
     expect(clean).not.toContain('onclick');
     expect(clean).not.toContain('javascript:');
+  });
+
+  it('blocks slash-separated handlers, frames, and meta refresh', () => {
+    const clean = sanitizeHtmlForStaticRender(
+      '<svg/onload=alert(1)><iframe src="x"></iframe><meta http-equiv="refresh" content="0;url=x"><a href="java script:x">ok</a><p>keep</p>',
+    );
+    expect(clean).not.toMatch(/onload/i);
+    expect(clean).not.toMatch(/<iframe/i);
+    expect(clean).not.toMatch(/<meta/i);
+    expect(clean).toContain('<p>keep</p>');
+  });
+
+  it('defeats nested tags, spaced end tags, and data/vbscript URLs', () => {
+    const clean = sanitizeHtmlForStaticRender(
+      '<scr<script>x</script>ipt>alert(1)</script ><script>a()</script foo><a href="vbscript:x">v</a><img src="data:text/html,x"><a href="jav\tascript:y">t</a>',
+    );
+    expect(clean).not.toMatch(/<script/i);
+    expect(clean).not.toMatch(/vbscript:|javascript:|data:/i);
+    expect(clean).not.toMatch(/jav\s*ascript/i);
+  });
+
+  it('escapes any surviving dangerous tag opener but keeps safe markup', () => {
+    const clean = sanitizeHtmlForStaticRender('<h1>Title</h1>< script>x()< /script><p>ok</p>');
+    expect(clean).not.toMatch(/<\s*\/?\s*script/i);
+    expect(clean).toContain('<h1>Title</h1>');
+    expect(clean).toContain('<p>ok</p>');
+  });
+
+  it('sanitizes ZIP entry names to prevent zip-slip paths', () => {
+    const zip = packageOutputsAsZip([
+      { name: '../../evil.pdf', bytes: new Uint8Array([1]), mimeType: 'application/pdf' },
+      { name: 'evil.pdf', bytes: new Uint8Array([2]), mimeType: 'application/pdf' },
+    ]);
+    const names = Object.keys(unzipSync(zip.bytes));
+    expect(names).toEqual(['evil.pdf', 'evil-1.pdf']);
   });
 });
 

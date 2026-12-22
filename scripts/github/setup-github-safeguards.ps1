@@ -1,5 +1,6 @@
 param(
-    [string]$Repo = "itz-masood-ahmad/ZeroTracePDF"
+    [string]$Repo = "itz-masood-ahmad/ZeroTracePDF",
+    [switch]$ForceTeamStrict
 )
 
 $ErrorActionPreference = "Stop"
@@ -10,6 +11,38 @@ if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
 
 Write-Host "Checking GitHub CLI authentication..."
 gh auth status | Out-Null
+
+# Count collaborators with write access.
+$writerCount = 1
+$collaboratorsRaw = gh api "repos/$Repo/collaborators?per_page=100" --jq "[.[] | select(.permissions.push == true or .permissions.admin == true)] | length" 2>$null
+if ($LASTEXITCODE -eq 0 -and ($collaboratorsRaw -match '^\d+$')) {
+    $writerCount = [int]$collaboratorsRaw
+}
+
+$ownerLogin = gh api "repos/$Repo" --jq ".owner.login" 2>$null
+$isSolo = ($writerCount -le 1) -and (-not $ForceTeamStrict)
+
+if ($isSolo) {
+    Write-Host "Solo maintainer detected ($ownerLogin; $writerCount writer). Enabling PR + CI safeguards with 0 approving reviews so you can merge your own green PRs."
+    $mainEnforceAdmins = $true
+    $mainApprovals = 0
+    $mainCodeOwner = $false
+    $developApprovals = 0
+}
+elseif ($ForceTeamStrict) {
+    Write-Host "Strict team mode enabled ($writerCount writers). Requiring 1 approval + CODEOWNER + CI with admin enforcement."
+    $mainEnforceAdmins = $true
+    $mainApprovals = 1
+    $mainCodeOwner = $true
+    $developApprovals = 1
+}
+else {
+    Write-Host "Team repository detected ($writerCount writers). Requiring 1 approval + CODEOWNER for contributors while allowing repo admin ($ownerLogin) to merge via 'gh pr merge --admin --merge'."
+    $mainEnforceAdmins = $false
+    $mainApprovals = 1
+    $mainCodeOwner = $true
+    $developApprovals = 1
+}
 
 Write-Host "Configuring GitHub Pages (GitHub Actions workflow source) for $Repo..."
 $pagesPayload = @{ build_type = "workflow" } | ConvertTo-Json -Depth 5
@@ -40,11 +73,11 @@ $mainProtection = @{
             "Subpath Build, Size Guard & Zero-Network E2E"
         )
     }
-    enforce_admins               = $true
+    enforce_admins               = $mainEnforceAdmins
     required_pull_request_reviews = @{
         dismiss_stale_reviews           = $true
-        require_code_owner_reviews      = $true
-        required_approving_review_count = 1
+        require_code_owner_reviews      = $mainCodeOwner
+        required_approving_review_count = $mainApprovals
     }
     restrictions                     = $null
     required_linear_history          = $false
@@ -68,7 +101,7 @@ $developProtection = @{
     required_pull_request_reviews = @{
         dismiss_stale_reviews           = $true
         require_code_owner_reviews      = $false
-        required_approving_review_count = 1
+        required_approving_review_count = $developApprovals
     }
     restrictions                     = $null
     required_linear_history          = $false

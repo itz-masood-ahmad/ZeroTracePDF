@@ -4,7 +4,7 @@ import {
   type PdfInputFile,
   type PdfOutputFile,
   type PdfWorkerApi,
-} from '@localpdf/pdf-core';
+} from '@zerotracepdf/pdf-core';
 
 import {
   isNativeAndroidApp,
@@ -100,9 +100,15 @@ export async function openOutputWithoutDownload(output: PdfOutputFile): Promise<
   }
   const blob = createOutputBlob(output);
   const url = URL.createObjectURL(blob);
-  const opened = window.open(url, '_blank', 'noopener,noreferrer');
+  // "noopener" makes window.open() return null, so detach the opener manually.
+  const opened = window.open(url, '_blank');
+  if (!opened) {
+    URL.revokeObjectURL(url);
+    return false;
+  }
+  opened.opener = null;
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  return Boolean(opened);
+  return true;
 }
 
 /**

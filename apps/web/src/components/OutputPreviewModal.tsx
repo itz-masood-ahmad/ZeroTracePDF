@@ -10,7 +10,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import type { PdfOutputFile } from '@localpdf/pdf-core';
+import type { PdfOutputFile } from '@zerotracepdf/pdf-core';
 import { isNativeAndroidApp } from '../lib/android-bridge.js';
 import { createOutputBlob, formatBytes, triggerLocalDownload } from '../lib/pdf-client.js';
 import { renderPdfPagePreview } from '../lib/pdf-render.js';

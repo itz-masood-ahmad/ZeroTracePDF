@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { PdfOutputFile, SplitOptions } from '@localpdf/pdf-core';
+import type { PdfOutputFile, SplitOptions } from '@zerotracepdf/pdf-core';
 import { fileToPdfInput, runPdfWorkerTask } from '../../lib/pdf-client.js';
 import { renderPdfThumbnails, type PdfPreviewResult } from '../../lib/pdf-render.js';
 import { PagePreviewGrid, type OrganizedPageItem } from '../PagePreviewGrid.js';

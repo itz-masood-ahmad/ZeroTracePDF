@@ -9,7 +9,7 @@ Thank you for contributing to [ZeroTracePDF](https://github.com/itz-masood-ahmad
 
 ## Branching & Pull Request Workflow
 
-See [DEVOPS.md](./DEVOPS.md) for the full branching strategy (`main`, `develop`, `feature/*`, `fix/*`, `hotfix/*`, `release/*`). Note that this repository uses **SHA-256** Git object IDs (`git --version` **2.41+** recommended).
+See [docs/DEVOPS.md](../docs/DEVOPS.md) for the full branching strategy (`main`, `develop`, `feature/*`, `fix/*`, `hotfix/*`, `release/*`). Note that this repository uses **SHA-256** Git object IDs (`git --version` **2.41+** recommended).
 
 1. Branch from `develop`: `git checkout -b feature/<your-feature> develop`
 2. Use Conventional Commits (`feat:`, `fix:`, `ci:`, `docs:`, `test:`, `chore:`).
