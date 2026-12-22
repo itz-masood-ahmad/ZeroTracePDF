@@ -1,0 +1,12 @@
+name: Feature Request
+description: Request a new local-first PDF tool or enhancement
+title: "[feat]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Feature Description
+      description: Must operate 100% client-side with zero DB and zero server uploads.
+    validations:
+      required: true

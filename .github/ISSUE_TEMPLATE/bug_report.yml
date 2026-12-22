@@ -1,0 +1,29 @@
+name: Bug Report
+description: Report a bug in Webapp, PDF engine, or Android build
+title: "[fix]: "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Web (GitHub Pages)
+        - PWA Offline
+        - Android App
+    validations:
+      required: true
+  - type: input
+    id: tool
+    attributes:
+      label: Affected Tool
+      placeholder: e.g., Unlock PDF, Lock PDF, Merge PDF
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: Describe inputs (without attaching confidential PDFs), options selected, and observed error.
+    validations:
+      required: true
