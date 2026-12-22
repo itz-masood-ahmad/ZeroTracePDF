@@ -4,7 +4,7 @@ import {
   type PdfInputFile,
   type PdfOutputFile,
   type PdfWorkerApi,
-} from '@localpdf/pdf-core';
+} from '@zerotracepdf/pdf-core';
 
 import {
   isNativeAndroidApp,
@@ -100,9 +100,16 @@ export async function openOutputWithoutDownload(output: PdfOutputFile): Promise<
   }
   const blob = createOutputBlob(output);
   const url = URL.createObjectURL(blob);
-  const opened = window.open(url, '_blank', 'noopener,noreferrer');
+  // Do not pass "noopener" here: with it, window.open() always returns null, so a
+  // successful open would be reported as a blocked popup. Sever the opener manually instead.
+  const opened = window.open(url, '_blank');
+  if (!opened) {
+    URL.revokeObjectURL(url);
+    return false;
+  }
+  opened.opener = null;
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  return Boolean(opened);
+  return true;
 }
 
 /**

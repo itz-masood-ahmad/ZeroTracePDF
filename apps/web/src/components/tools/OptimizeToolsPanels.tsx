@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Minimize2, ScanLine } from 'lucide-react';
-import type { CompressPreset, PdfOutputFile } from '@localpdf/pdf-core';
+import type { CompressPreset, PdfOutputFile } from '@zerotracepdf/pdf-core';
 import {
   fileToPdfInput,
   formatBytes,

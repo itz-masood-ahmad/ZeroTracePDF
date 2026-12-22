@@ -3,6 +3,14 @@ import { Link, useLocation } from 'react-router-dom';
 import { Eraser, EyeOff, Lock, LockOpen, Moon, ShieldCheck, Sun, Workflow } from 'lucide-react';
 import { isNativeAndroidApp, toggleNativeSecureScreen } from '../lib/android-bridge.js';
 
+const NAV_ITEMS: Array<{ to: string; label: string; icon?: ReactNode }> = [
+  { to: '/', label: 'All Tools' },
+  { to: '/tools/protect-pdf', label: 'Lock PDF', icon: <Lock className="h-3.5 w-3.5" /> },
+  { to: '/tools/unlock-pdf', label: 'Unlock PDF', icon: <LockOpen className="h-3.5 w-3.5" /> },
+  { to: '/tools/workflows', label: 'Workflows', icon: <Workflow className="h-3.5 w-3.5" /> },
+  { to: '/privacy', label: 'Security Proof' },
+];
+
 interface LayoutProps {
   darkMode: boolean;
   onToggleDark: () => void;
@@ -46,24 +54,17 @@ export function Layout({ darkMode, onToggleDark, children }: LayoutProps) {
             </Link>
 
             <nav className="hidden items-center gap-1 md:flex" aria-label="Main navigation">
-              <Link to="/" className={navLinkClass('/')}>
-                All Tools
-              </Link>
-              <Link to="/tools/protect-pdf" className={navLinkClass('/tools/protect-pdf')}>
-                <Lock className="h-3.5 w-3.5" />
-                Lock PDF
-              </Link>
-              <Link to="/tools/unlock-pdf" className={navLinkClass('/tools/unlock-pdf')}>
-                <LockOpen className="h-3.5 w-3.5" />
-                Unlock PDF
-              </Link>
-              <Link to="/tools/workflows" className={navLinkClass('/tools/workflows')}>
-                <Workflow className="h-3.5 w-3.5" />
-                Workflows
-              </Link>
-              <Link to="/privacy" className={navLinkClass('/privacy')}>
-                Security Proof
-              </Link>
+              {NAV_ITEMS.map((item) => (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  className={navLinkClass(item.to)}
+                  aria-current={location.pathname === item.to ? 'page' : undefined}
+                >
+                  {item.icon}
+                  {item.label}
+                </Link>
+              ))}
             </nav>
           </div>
 
@@ -109,13 +110,26 @@ export function Layout({ darkMode, onToggleDark, children }: LayoutProps) {
             <button
               type="button"
               onClick={onToggleDark}
-              aria-label="Toggle color theme"
+              aria-label={darkMode ? 'Switch to light theme' : 'Switch to dark theme'}
+              title={darkMode ? 'Switch to light theme' : 'Switch to dark theme'}
               className="rounded-lg border border-slate-200 p-2 text-slate-600 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
           </div>
         </div>
+
+        <nav
+          className="flex gap-1 overflow-x-auto border-t border-slate-200/80 px-4 py-2 md:hidden dark:border-slate-800"
+          aria-label="Main navigation (mobile)"
+        >
+          {NAV_ITEMS.map((item) => (
+            <Link key={item.to} to={item.to} className={`${navLinkClass(item.to)} shrink-0`}>
+              {item.icon}
+              {item.label}
+            </Link>
+          ))}
+        </nav>
       </header>
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8">{children}</main>

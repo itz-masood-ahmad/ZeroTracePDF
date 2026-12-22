@@ -1,5 +1,9 @@
 import { useState } from 'react';
-import type { ImagesToPdfOptions, PageNumbersOptions, WatermarkOptions } from '@localpdf/pdf-core';
+import type {
+  ImagesToPdfOptions,
+  PageNumbersOptions,
+  WatermarkOptions,
+} from '@zerotracepdf/pdf-core';
 import { fileToPdfInput, imageFileToPdfInput, runPdfWorkerTask } from '../../lib/pdf-client.js';
 import { renderPdfPagesToImages } from '../../lib/pdf-render.js';
 import { ActionFooter } from './ActionFooter.js';

@@ -4,7 +4,7 @@ import {
   parseWorkflowDefinition,
   type SavedWorkflowDefinition,
   type WorkflowStep,
-} from '@localpdf/pdf-core';
+} from '@zerotracepdf/pdf-core';
 import { fileToPdfInput, runPdfWorkerTask, triggerLocalDownload } from '../../lib/pdf-client.js';
 import { ActionFooter } from './ActionFooter.js';
 import type { ToolPanelProps } from './SecurityToolPanels.js';

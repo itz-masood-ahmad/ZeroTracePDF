@@ -20,7 +20,7 @@ import {
   type PdfFormFieldInfo,
   type RedactRegion,
   type TextLineDiffEntry,
-} from '@localpdf/pdf-core';
+} from '@zerotracepdf/pdf-core';
 import { fileToPdfInput, imageFileToPdfInput, runPdfWorkerTask } from '../../lib/pdf-client.js';
 import {
   extractPdfStructuredContent,

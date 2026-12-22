@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Lock, LockOpen, Search, ShieldCheck, Smartphone, Sparkles } from 'lucide-react';
-import { CATEGORY_LABELS, TOOL_CATALOG, type ToolCategory } from '@localpdf/pdf-core';
+import { CATEGORY_LABELS, TOOL_CATALOG, type ToolCategory } from '@zerotracepdf/pdf-core';
 import { isNativeAndroidApp } from '../lib/android-bridge.js';
 import { getCategoryBadgeClass, ToolIcon } from '../lib/tool-icons.js';
 
@@ -20,6 +20,20 @@ export function HomePage() {
   const [search, setSearch] = useState('');
   const [activeCategory, setActiveCategory] = useState<'all' | ToolCategory>('all');
   const onAndroid = isNativeAndroidApp();
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  // Press "/" anywhere on the page to jump to the tool search box.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      e.preventDefault();
+      searchRef.current?.focus();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const readyCount = useMemo(() => TOOL_CATALOG.filter((t) => t.status === 'ready').length, []);
 
@@ -31,7 +45,8 @@ export function HomePage() {
         !query ||
         tool.name.toLowerCase().includes(query) ||
         tool.description.toLowerCase().includes(query) ||
-        tool.engineLabel.toLowerCase().includes(query);
+        tool.engineLabel.toLowerCase().includes(query) ||
+        CATEGORY_LABELS[tool.category].toLowerCase().includes(query);
       return matchesCat && matchesQuery;
     });
   }, [activeCategory, search]);
@@ -127,12 +142,17 @@ export function HomePage() {
           <div className="relative max-w-md flex-1">
             <Search className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
             <input
+              ref={searchRef}
               type="search"
+              aria-label="Search tools"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search tools (lock, unlock, merge, split, rotate, ocr...)"
-              className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-4 text-sm focus:border-rose-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900"
+              placeholder="Search tools (lock, merge, split, ocr...)"
+              className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-12 text-sm focus:border-rose-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900"
             />
+            <kbd className="pointer-events-none absolute right-3 top-2.5 hidden rounded border border-slate-300 bg-slate-50 px-1.5 text-[11px] font-medium text-slate-500 sm:block dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
+              /
+            </kbd>
           </div>
 
           <div className="flex flex-wrap gap-1.5">
@@ -141,6 +161,7 @@ export function HomePage() {
                 key={cat.id}
                 type="button"
                 onClick={() => setActiveCategory(cat.id)}
+                aria-pressed={activeCategory === cat.id}
                 className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                   activeCategory === cat.id
                     ? 'bg-slate-900 text-white dark:bg-rose-600'
@@ -152,6 +173,23 @@ export function HomePage() {
             ))}
           </div>
         </div>
+
+        {filteredTools.length === 0 && (
+          <div className="rounded-2xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
+            No tools match <strong>&ldquo;{search.trim()}&rdquo;</strong>
+            {activeCategory !== 'all' && <> in {CATEGORY_LABELS[activeCategory]}</>}.{' '}
+            <button
+              type="button"
+              onClick={() => {
+                setSearch('');
+                setActiveCategory('all');
+              }}
+              className="font-semibold text-rose-600 hover:underline dark:text-rose-400"
+            >
+              Clear filters
+            </button>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {filteredTools.map((tool) => {

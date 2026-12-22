@@ -10,7 +10,7 @@ import {
   type OcrWordBox,
   type PdfOutputFile,
   type RedactRegion,
-} from '@localpdf/pdf-core';
+} from '@zerotracepdf/pdf-core';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 

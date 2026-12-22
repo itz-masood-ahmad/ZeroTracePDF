@@ -6,7 +6,7 @@ import {
   getToolBySlug,
   type PdfOutputFile,
   type ToolDefinition,
-} from '@localpdf/pdf-core';
+} from '@zerotracepdf/pdf-core';
 import { FileDropzone } from '../components/FileDropzone.js';
 import { ResultPanel } from '../components/ResultPanel.js';
 import {
@@ -87,10 +87,14 @@ function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
 
   const handleDownloadZip = async () => {
     if (outputs.length < 2) return;
-    const zipFile = await runPdfWorkerTask((api) =>
-      api.packageZip(outputs, `${tool.slug}-outputs.zip`),
-    );
-    triggerLocalDownload(zipFile);
+    try {
+      const zipFile = await runPdfWorkerTask((api) =>
+        api.packageZip(outputs, `${tool.slug}-outputs.zip`),
+      );
+      triggerLocalDownload(zipFile);
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'Unable to build the ZIP archive.');
+    }
   };
 
   const renderToolBody = () => {
