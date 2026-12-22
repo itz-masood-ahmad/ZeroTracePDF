@@ -1,0 +1,4 @@
+-keep class io.github.itzmasoodahmad.localleaf.** { *; }
+-keep class com.tom_roush.pdfbox.** { *; }
+-dontwarn java.awt.**
+-dontwarn javax.imageio.**

@@ -54,7 +54,7 @@ jobs:
 
       - name: Build production bundle with subpath simulation
         env:
-          VITE_BASE_PATH: /localpdf-ci-check/
+          VITE_BASE_PATH: /LocalLeaf/
         run: npm run build
 
       - name: Enforce GitHub Pages size limits
@@ -65,7 +65,7 @@ jobs:
 
       - name: Run Playwright subpath & zero-network audit
         env:
-          VITE_BASE_PATH: /localpdf-ci-check/
+          VITE_BASE_PATH: /LocalLeaf/
         run: npm run test:e2e
 
       - name: Upload web staging artifact (develop / PR preview)

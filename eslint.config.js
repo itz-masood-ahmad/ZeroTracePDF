@@ -9,6 +9,7 @@ export default tseslint.config(
       '**/node_modules/**',
       '**/coverage/**',
       'apps/web/public/coi-serviceworker.js',
+      'apps/web/public/tesseract/**',
       'apps/android/**',
       'playwright-report/**',
       'test-results/**',

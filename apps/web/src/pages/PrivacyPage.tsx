@@ -1,4 +1,12 @@
-import { Cpu, DatabaseZap, GlobeLock, HardDriveDownload, ShieldCheck } from 'lucide-react';
+import {
+  Cpu,
+  DatabaseZap,
+  FileWarning,
+  GlobeLock,
+  HardDriveDownload,
+  ShieldAlert,
+  ShieldCheck,
+} from 'lucide-react';
 
 export function PrivacyPage() {
   const isolated = typeof window !== 'undefined' && window.crossOriginIsolated;
@@ -9,13 +17,13 @@ export function PrivacyPage() {
         <div className="flex items-center gap-2.5 text-emerald-700 dark:text-emerald-300">
           <ShieldCheck className="h-6 w-6" />
           <h1 className="text-2xl font-extrabold tracking-tight">
-            Zero-Data &amp; Zero-DB Guarantee
+            Zero-Data &amp; Defense-in-Depth Security
           </h1>
         </div>
         <p className="mt-3 text-sm leading-relaxed text-slate-700 dark:text-slate-300">
-          Unlike traditional PDF websites, LocalPDF has <strong>no backend server</strong> and{' '}
+          Unlike traditional PDF websites, LocalLeaf has <strong>no backend server</strong> and{' '}
           <strong>no database</strong>. It runs entirely as static files on GitHub Pages and inside
-          your browser&apos;s sandboxed Web Workers.
+          sandboxed Web Workers or native Android memory.
         </p>
       </div>
 
@@ -24,17 +32,27 @@ export function PrivacyPage() {
           {
             icon: GlobeLock,
             title: 'Strict Content Security Policy',
-            body: "Outbound requests are locked down with connect-src 'self' blob: data:. You can open DevTools -> Network tab during any merge, lock, or unlock operation and confirm zero bytes leave your machine.",
+            body: "Outbound requests are locked down with connect-src 'self' blob: data: and object-src 'none'. DevTools -> Network and automated CI Playwright audits verify zero bytes leave your machine.",
           },
           {
             icon: Cpu,
-            title: 'Auto-Terminated Web Workers',
-            body: 'Each PDF job spawns an isolated Web Worker running WebAssembly (QPDF / pdf-lib). As soon as your file downloads, worker.terminate() wipes its WASM memory.',
+            title: 'Auto-Terminated Workers & Buffer Wiping',
+            body: 'Each PDF job spawns an isolated Web Worker running WebAssembly (QPDF / Tesseract / pdf-lib). Workers terminate after completion and sensitive byte buffers are zeroed via wipeByteBuffer().',
+          },
+          {
+            icon: ShieldAlert,
+            title: 'True Irreversible Redaction',
+            body: 'Redacted pages are flattened into flat raster bitmaps with black burn-in boxes and scrubbed metadata so hidden text cannot be selected or copied from underneath.',
+          },
+          {
+            icon: FileWarning,
+            title: 'XSS, Path-Traversal & Magic-Byte Guards',
+            body: 'Filenames strip ../ traversal, HTML-to-PDF removes script/event vectors before sandboxed iframe preview, and magic headers are verified before parsing.',
           },
           {
             icon: DatabaseZap,
             title: 'Zero File Persistence',
-            body: 'Your PDFs and passwords are never stored in cookies, localStorage, IndexedDB, or analytics tools. Closing or refreshing the tab leaves zero trace.',
+            body: 'Your PDFs and passwords are never saved in cookies, localStorage, or IndexedDB. Use the navbar Wipe RAM button anytime to flush all active heap state.',
           },
           {
             icon: HardDriveDownload,

@@ -1,6 +1,15 @@
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import { stripPdfExtension, type PdfOutputFile } from '@localpdf/pdf-core';
+import { createWorker } from 'tesseract.js';
+import {
+  stripPdfExtension,
+  type ExtractedPageContent,
+  type ExtractedSpan,
+  type OcrPageData,
+  type OcrWordBox,
+  type PdfOutputFile,
+  type RedactRegion,
+} from '@localpdf/pdf-core';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -17,18 +26,18 @@ export interface PdfPreviewResult {
   truncated: boolean;
 }
 
-/**
- * Renders low-memory PNG data URLs for visual page grids in Organize/Remove/Extract/Split.
- */
+function copyBytes(bytes: Uint8Array): Uint8Array {
+  const out = new Uint8Array(bytes.byteLength);
+  out.set(bytes);
+  return out;
+}
+
 export async function renderPdfThumbnails(
   bytes: Uint8Array,
   maxPages = 60,
   scale = 0.35,
 ): Promise<PdfPreviewResult> {
-  const dataCopy = new Uint8Array(bytes.byteLength);
-  dataCopy.set(bytes);
-
-  const loadingTask = pdfjsLib.getDocument({ data: dataCopy });
+  const loadingTask = pdfjsLib.getDocument({ data: copyBytes(bytes) });
   const pdf = await loadingTask.promise;
 
   try {
@@ -44,9 +53,7 @@ export async function renderPdfThumbnails(
       canvas.height = Math.max(1, Math.floor(viewport.height));
 
       const ctx = canvas.getContext('2d');
-      if (!ctx) {
-        throw new Error('Unable to create 2D canvas context for PDF preview.');
-      }
+      if (!ctx) throw new Error('Unable to create 2D canvas context for PDF preview.');
 
       await page.render({ canvas, canvasContext: ctx, viewport }).promise;
       thumbnails.push({
@@ -61,20 +68,13 @@ export async function renderPdfThumbnails(
       canvas.height = 0;
     }
 
-    return {
-      pageCount,
-      thumbnails,
-      truncated: pageCount > maxPages,
-    };
+    return { pageCount, thumbnails, truncated: pageCount > maxPages };
   } finally {
     await pdf.cleanup();
     await loadingTask.destroy();
   }
 }
 
-/**
- * Renders every page of a PDF to high-resolution JPG or PNG byte buffers locally.
- */
 export async function renderPdfPagesToImages(
   bytes: Uint8Array,
   originalFilename: string,
@@ -83,10 +83,7 @@ export async function renderPdfPagesToImages(
   scale: number,
   onProgress?: (progress: number, message: string) => void,
 ): Promise<PdfOutputFile[]> {
-  const dataCopy = new Uint8Array(bytes.byteLength);
-  dataCopy.set(bytes);
-
-  const loadingTask = pdfjsLib.getDocument({ data: dataCopy });
+  const loadingTask = pdfjsLib.getDocument({ data: copyBytes(bytes) });
   const pdf = await loadingTask.promise;
   const stem = stripPdfExtension(originalFilename);
   const ext = format === 'image/png' ? 'png' : 'jpg';
@@ -102,9 +99,7 @@ export async function renderPdfPagesToImages(
       canvas.height = Math.max(1, Math.floor(viewport.height));
 
       const ctx = canvas.getContext('2d');
-      if (!ctx) {
-        throw new Error('Unable to create 2D canvas context for image export.');
-      }
+      if (!ctx) throw new Error('Unable to create 2D canvas context for image export.');
 
       if (format === 'image/jpeg') {
         ctx.fillStyle = '#ffffff';
@@ -142,4 +137,413 @@ export async function renderPdfPagesToImages(
     await pdf.cleanup();
     await loadingTask.destroy();
   }
+}
+
+export async function rasterizePdfPagesForCompression(
+  bytes: Uint8Array,
+  scale: number,
+  jpegQuality: number,
+  onProgress?: (progress: number, message: string) => void,
+): Promise<Array<{ jpegBytes: Uint8Array; widthPt: number; heightPt: number }>> {
+  const loadingTask = pdfjsLib.getDocument({ data: copyBytes(bytes) });
+  const pdf = await loadingTask.promise;
+  const pages: Array<{ jpegBytes: Uint8Array; widthPt: number; heightPt: number }> = [];
+
+  try {
+    const total = pdf.numPages;
+    for (let pageNumber = 1; pageNumber <= total; pageNumber++) {
+      const page = await pdf.getPage(pageNumber);
+      const baseViewport = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.floor(viewport.width));
+      canvas.height = Math.max(1, Math.floor(viewport.height));
+
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Unable to initialize canvas for compression.');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      await page.render({ canvas, canvasContext: ctx, viewport }).promise;
+      const blob = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob(
+          (b) => (b ? resolve(b) : reject(new Error('JPEG re-encoding failed.'))),
+          'image/jpeg',
+          jpegQuality,
+        );
+      });
+
+      pages.push({
+        jpegBytes: new Uint8Array(await blob.arrayBuffer()),
+        widthPt: baseViewport.width,
+        heightPt: baseViewport.height,
+      });
+
+      page.cleanup();
+      canvas.width = 0;
+      canvas.height = 0;
+      onProgress?.(
+        Math.round((pageNumber / total) * 60),
+        `Recompressing page ${pageNumber} of ${total}...`,
+      );
+    }
+    return pages;
+  } finally {
+    await pdf.cleanup();
+    await loadingTask.destroy();
+  }
+}
+
+export async function renderPagesWithBurnedRedactions(
+  bytes: Uint8Array,
+  regions: RedactRegion[],
+  onProgress?: (progress: number, message: string) => void,
+): Promise<Array<{ pageIndex: number; pngBytes: Uint8Array; widthPt: number; heightPt: number }>> {
+  const byPage = new Map<number, RedactRegion[]>();
+  for (const reg of regions) {
+    const arr = byPage.get(reg.pageIndex) ?? [];
+    arr.push(reg);
+    byPage.set(reg.pageIndex, arr);
+  }
+
+  const loadingTask = pdfjsLib.getDocument({ data: copyBytes(bytes) });
+  const pdf = await loadingTask.promise;
+  const result: Array<{
+    pageIndex: number;
+    pngBytes: Uint8Array;
+    widthPt: number;
+    heightPt: number;
+  }> = [];
+
+  try {
+    const entries = Array.from(byPage.entries());
+    for (let i = 0; i < entries.length; i++) {
+      const [pageIndex, pageRegions] = entries[i]!;
+      const page = await pdf.getPage(pageIndex + 1);
+      const baseViewport = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: 2 });
+
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.floor(viewport.width));
+      canvas.height = Math.max(1, Math.floor(viewport.height));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Unable to create canvas for redaction burn-in.');
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvas, canvasContext: ctx, viewport }).promise;
+
+      ctx.fillStyle = '#000000';
+      for (const box of pageRegions) {
+        ctx.fillRect(
+          box.xNorm * canvas.width,
+          box.yNorm * canvas.height,
+          box.wNorm * canvas.width,
+          box.hNorm * canvas.height,
+        );
+      }
+
+      const blob = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob(
+          (b) => (b ? resolve(b) : reject(new Error('PNG export failed during redaction.'))),
+          'image/png',
+        );
+      });
+
+      result.push({
+        pageIndex,
+        pngBytes: new Uint8Array(await blob.arrayBuffer()),
+        widthPt: baseViewport.width,
+        heightPt: baseViewport.height,
+      });
+
+      page.cleanup();
+      canvas.width = 0;
+      canvas.height = 0;
+      onProgress?.(
+        Math.round(((i + 1) / entries.length) * 60),
+        `Flattened redactions on page ${pageIndex + 1}...`,
+      );
+    }
+    return result;
+  } finally {
+    await pdf.cleanup();
+    await loadingTask.destroy();
+  }
+}
+
+export async function renderSinglePageToRgba(
+  bytes: Uint8Array,
+  pageNumber: number,
+  scale = 1.25,
+): Promise<{ rgba: Uint8ClampedArray; width: number; height: number; dataUrl: string }> {
+  const loadingTask = pdfjsLib.getDocument({ data: copyBytes(bytes) });
+  const pdf = await loadingTask.promise;
+  try {
+    const safePage = Math.min(Math.max(1, pageNumber), pdf.numPages);
+    const page = await pdf.getPage(safePage);
+    const viewport = page.getViewport({ scale });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.floor(viewport.width));
+    canvas.height = Math.max(1, Math.floor(viewport.height));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Unable to create 2D canvas context.');
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvas, canvasContext: ctx, viewport }).promise;
+
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL('image/png');
+    page.cleanup();
+    canvas.width = 0;
+    canvas.height = 0;
+
+    return {
+      rgba: imageData.data,
+      width: imageData.width,
+      height: imageData.height,
+      dataUrl,
+    };
+  } finally {
+    await pdf.cleanup();
+    await loadingTask.destroy();
+  }
+}
+
+export async function extractPdfStructuredContent(
+  bytes: Uint8Array,
+  onProgress?: (progress: number, message: string) => void,
+): Promise<ExtractedPageContent[]> {
+  const loadingTask = pdfjsLib.getDocument({ data: copyBytes(bytes) });
+  const pdf = await loadingTask.promise;
+  const pages: ExtractedPageContent[] = [];
+
+  try {
+    const total = pdf.numPages;
+    for (let pageNumber = 1; pageNumber <= total; pageNumber++) {
+      const page = await pdf.getPage(pageNumber);
+      const viewport = page.getViewport({ scale: 1 });
+      const textContent = await page.getTextContent();
+      const styles = textContent.styles as Record<string, { fontFamily?: string }>;
+
+      const spans: ExtractedSpan[] = [];
+      for (const rawItem of textContent.items) {
+        if (!('str' in rawItem) || !rawItem.str.trim()) continue;
+        const tx = rawItem.transform;
+        const fontSize = Math.max(6, Math.hypot(tx[0] ?? 10, tx[1] ?? 0));
+        const fontFamily = styles[rawItem.fontName]?.fontFamily ?? '';
+        const isBold = /bold|black|heavy/i.test(rawItem.fontName) || /bold|black/i.test(fontFamily);
+
+        spans.push({
+          text: rawItem.str,
+          x: tx[4] ?? 0,
+          y: tx[5] ?? 0,
+          fontSize,
+          bold: isBold,
+        });
+      }
+
+      // Group spans sharing close vertical coordinates into readable lines
+      const sorted = [...spans].sort((a, b) => b.y - a.y || a.x - b.x);
+      const lineBuckets: Array<{ y: number; items: ExtractedSpan[] }> = [];
+      for (const span of sorted) {
+        const bucket = lineBuckets.find((b) => Math.abs(b.y - span.y) <= 5);
+        if (bucket) {
+          bucket.items.push(span);
+        } else {
+          lineBuckets.push({ y: span.y, items: [span] });
+        }
+      }
+
+      const lines = lineBuckets.map((bucket) => {
+        bucket.items.sort((a, b) => a.x - b.x);
+        const text = bucket.items
+          .map((i) => i.text)
+          .join(' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        const avgSize =
+          bucket.items.reduce((acc, i) => acc + i.fontSize, 0) / Math.max(1, bucket.items.length);
+        const bold = bucket.items.some((i) => i.bold);
+        return { text, fontSize: avgSize, bold, y: bucket.y };
+      });
+
+      pages.push({
+        pageNumber,
+        width: viewport.width,
+        height: viewport.height,
+        spans,
+        lines,
+        fullText: lines.map((l) => l.text).join('\n'),
+      });
+
+      page.cleanup();
+      onProgress?.(
+        Math.round((pageNumber / total) * 50),
+        `Extracted structure from page ${pageNumber} of ${total}...`,
+      );
+    }
+
+    return pages;
+  } finally {
+    await pdf.cleanup();
+    await loadingTask.destroy();
+  }
+}
+
+/**
+ * Runs 100% offline Tesseract OCR locally using assets bundled under `${BASE_URL}tesseract/`
+ * with zero external CDN requests and terminates the Tesseract worker immediately afterward.
+ */
+export async function runLocalTesseractOcr(
+  bytes: Uint8Array,
+  onProgress?: (progress: number, message: string) => void,
+): Promise<OcrPageData[]> {
+  const baseHref = new URL(import.meta.env.BASE_URL || '/', window.location.href).href;
+  const tessBase = new URL('tesseract/', baseHref).href;
+
+  const simdSupported =
+    typeof WebAssembly === 'object' &&
+    WebAssembly.validate(
+      new Uint8Array([
+        0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0,
+        253, 15, 253, 98, 11,
+      ]),
+    );
+
+  const coreFile = simdSupported
+    ? `${tessBase}tesseract-core-simd-lstm.wasm.js`
+    : `${tessBase}tesseract-core-lstm.wasm.js`;
+
+  onProgress?.(5, 'Initializing local Tesseract OCR engine...');
+  const worker = await createWorker('eng', 1, {
+    workerPath: `${tessBase}worker.min.js`,
+    corePath: coreFile,
+    langPath: tessBase.replace(/\/$/, ''),
+    workerBlobURL: false,
+    cacheMethod: 'none',
+    gzip: true,
+  });
+
+  const loadingTask = pdfjsLib.getDocument({ data: copyBytes(bytes) });
+  const pdf = await loadingTask.promise;
+  const results: OcrPageData[] = [];
+
+  try {
+    const total = pdf.numPages;
+    for (let pageNumber = 1; pageNumber <= total; pageNumber++) {
+      onProgress?.(
+        10 + Math.round(((pageNumber - 1) / total) * 70),
+        `Running local OCR on page ${pageNumber} of ${total}...`,
+      );
+
+      const page = await pdf.getPage(pageNumber);
+      const viewport = page.getViewport({ scale: 2 });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.floor(viewport.width));
+      canvas.height = Math.max(1, Math.floor(viewport.height));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Unable to create 2D canvas context for OCR.');
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvas, canvasContext: ctx, viewport }).promise;
+
+      const recognized = await worker.recognize(canvas, {}, { blocks: true, text: true });
+      const words: OcrWordBox[] = [];
+      const blocks = recognized.data.blocks ?? [];
+      for (const block of blocks) {
+        for (const para of block.paragraphs) {
+          for (const line of para.lines) {
+            for (const word of line.words) {
+              if (word.text.trim()) {
+                words.push({
+                  text: word.text,
+                  x0: word.bbox.x0,
+                  y0: word.bbox.y0,
+                  x1: word.bbox.x1,
+                  y1: word.bbox.y1,
+                });
+              }
+            }
+          }
+        }
+      }
+
+      results.push({
+        pageIndex: pageNumber - 1,
+        imageWidthPx: canvas.width,
+        imageHeightPx: canvas.height,
+        words,
+        fullText: recognized.data.text || '',
+      });
+
+      page.cleanup();
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+
+    return results;
+  } finally {
+    await worker.terminate();
+    await pdf.cleanup();
+    await loadingTask.destroy();
+  }
+}
+
+export async function applyScanFilterToImageFile(
+  file: File,
+  filterMode: 'original' | 'grayscale' | 'bw',
+): Promise<{ name: string; bytes: Uint8Array; previewUrl: string }> {
+  const bitmap = await createImageBitmap(file);
+  const canvas = document.createElement('canvas');
+  canvas.width = bitmap.width;
+  canvas.height = bitmap.height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    bitmap.close();
+    throw new Error('Unable to initialize Canvas context for scan enhancement.');
+  }
+
+  ctx.drawImage(bitmap, 0, 0);
+  bitmap.close();
+
+  if (filterMode !== 'original') {
+    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const data = imgData.data;
+    for (let i = 0; i < data.length; i += 4) {
+      const lum = 0.299 * data[i]! + 0.587 * data[i + 1]! + 0.114 * data[i + 2]!;
+      const outVal =
+        filterMode === 'bw'
+          ? lum > 155
+            ? 255
+            : lum < 95
+              ? 0
+              : Math.min(255, Math.max(0, (lum - 95) * 4))
+          : Math.min(255, Math.max(0, (lum - 128) * 1.25 + 128));
+      data[i] = outVal;
+      data[i + 1] = outVal;
+      data[i + 2] = outVal;
+    }
+    ctx.putImageData(imgData, 0, 0);
+  }
+
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (b) => (b ? resolve(b) : reject(new Error('Failed to encode enhanced scan image.'))),
+      'image/jpeg',
+      0.88,
+    );
+  });
+
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const previewUrl = URL.createObjectURL(blob);
+  canvas.width = 0;
+  canvas.height = 0;
+  return {
+    name: file.name.replace(/\.[^.]+$/, '.jpg'),
+    bytes,
+    previewUrl,
+  };
 }

@@ -5,6 +5,7 @@ import type {
   SavedWorkflowDefinition,
   WorkflowStep,
 } from '../types.js';
+import { compressPdf } from './compress.js';
 import { addPageNumbers, cropPdf, rotatePdf, watermarkPdf } from './edit-basic.js';
 import { protectPdf, repairPdf, unlockPdf } from './security.js';
 
@@ -52,6 +53,11 @@ export async function runWorkflowOnFiles(
         case 'page-numbers':
           lastOutput = await addPageNumbers(current, step.options);
           break;
+        case 'compress': {
+          const comp = await compressPdf(current, step.options, undefined, qpdfWasmUrl);
+          lastOutput = comp.output;
+          break;
+        }
         case 'repair':
           lastOutput = await repairPdf(current, step.options, undefined, qpdfWasmUrl);
           break;
@@ -91,6 +97,7 @@ export function parseWorkflowDefinition(jsonText: string): SavedWorkflowDefiniti
     'crop',
     'watermark',
     'page-numbers',
+    'compress',
     'repair',
     'protect',
     'unlock',
