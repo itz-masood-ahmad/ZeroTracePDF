@@ -41,10 +41,21 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      - uses: android-actions/setup-android@v3
+        if: steps.check.outputs.exists == 'true'
+
+      - name: Install Android SDK Platform 37 & accept licenses
+        if: steps.check.outputs.exists == 'true'
+        shell: bash
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platforms;android-37" "build-tools;35.0.0"
+
       - name: Build web bundle & sync Capacitor
         if: steps.check.outputs.exists == 'true'
         env:
           VITE_BASE_PATH: ./
+          CAPACITOR_TELEMETRY: 'off'
         run: |
           npm ci
           npm run build

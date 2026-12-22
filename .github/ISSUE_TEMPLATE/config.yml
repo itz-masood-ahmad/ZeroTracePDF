@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions & Ideas (GitHub Discussions)
+    url: https://github.com/itz-masood-ahmad/LocalLeaf/discussions
+    about: Ask usage questions, share workflow presets, or discuss feature ideas with the community.
+  - name: Security Vulnerability (Private Advisory)
+    url: https://github.com/itz-masood-ahmad/LocalLeaf/security/advisories/new
+    about: Report XSS vectors, WASM sandbox issues, or PDF cryptographic bugs privately.
