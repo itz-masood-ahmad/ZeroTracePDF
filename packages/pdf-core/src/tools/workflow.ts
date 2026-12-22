@@ -7,6 +7,7 @@ import type {
 } from '../types.js';
 import { compressPdf } from './compress.js';
 import { addPageNumbers, cropPdf, rotatePdf, watermarkPdf } from './edit-basic.js';
+import { flattenPdf, updateOrScrubMetadata } from './advanced.js';
 import { protectPdf, repairPdf, unlockPdf } from './security.js';
 
 /**
@@ -67,6 +68,12 @@ export async function runWorkflowOnFiles(
         case 'unlock':
           lastOutput = await unlockPdf(current, step.options, undefined, qpdfWasmUrl);
           break;
+        case 'flatten':
+          lastOutput = await flattenPdf(current, step.options);
+          break;
+        case 'scrub-metadata':
+          lastOutput = await updateOrScrubMetadata(current, step.options, undefined, qpdfWasmUrl);
+          break;
       }
 
       current = { name: lastOutput.name, bytes: lastOutput.bytes };
@@ -101,6 +108,8 @@ export function parseWorkflowDefinition(jsonText: string): SavedWorkflowDefiniti
     'repair',
     'protect',
     'unlock',
+    'flatten',
+    'scrub-metadata',
   ]);
   for (const step of obj.steps) {
     if (

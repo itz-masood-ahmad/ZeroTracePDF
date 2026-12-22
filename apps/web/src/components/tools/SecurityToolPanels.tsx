@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Eye, EyeOff, Lock, LockOpen, ShieldAlert, ShieldCheck, Wrench } from 'lucide-react';
-import type { PdfLockStatus, PdfOutputFile, ProtectPdfPermissions } from '@localpdf/pdf-core';
+import type { PdfLockStatus, PdfOutputFile, ProtectPdfPermissions } from '@zerotracepdf/pdf-core';
 import { fileToPdfInput, runPdfWorkerTask } from '../../lib/pdf-client.js';
 import { ActionFooter } from './ActionFooter.js';
 

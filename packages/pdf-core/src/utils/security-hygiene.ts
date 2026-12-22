@@ -89,14 +89,35 @@ export function assertMagicHeader(
   }
 }
 
+const DANGEROUS_TAGS =
+  'script|style|iframe|object|embed|frame|frameset|base|link|meta|form|svg|math|template|noscript|applet';
+// The "<" that opens a dangerous tag.
+const DANGEROUS_TAG_OPENER = new RegExp(`<(?=\\s*\\/?\\s*(?:${DANGEROUS_TAGS})\\b)`, 'gi');
+// Escaped (inert) dangerous elements, removed with their content.
+const INERT_BLOCK_TAGS =
+  /&lt;(script|style|iframe|object|template|noscript|svg|math)\b[^<>]*>[\s\S]*?&lt;\/\1[^<>]*>/gi;
+const INERT_SINGLE_TAGS = new RegExp(`&lt;\\/?(?:${DANGEROUS_TAGS})\\b[^<>]*>`, 'gi');
+// Also matches <svg/onload=...>.
+const EVENT_HANDLER_ATTR = /[\s/"']on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
+// Tolerates whitespace/NUL inside the scheme, as browsers do.
+const DANGEROUS_URL_SCHEME =
+  /(?:j[\s\0]*a[\s\0]*v[\s\0]*a|v[\s\0]*b)[\s\0]*s[\s\0]*c[\s\0]*r[\s\0]*i[\s\0]*p[\s\0]*t[\s\0]*:|data[\s\0]*:/gi;
+
 /**
- * Strips script tags, event handlers, and javascript: URIs when rendering HTML input safely.
+ * Strips script-capable tags, event handlers and executable URLs. Dangerous tags are first
+ * escaped (single-character change), then removed; repeats until stable.
  */
 export function sanitizeHtmlForStaticRender(html: string): string {
-  return html
-    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-    .replace(/<object\b[^<]*(?:(?!<\/object>)<[^<]*)*<\/object>/gi, '')
-    .replace(/<embed\b[^>]*>/gi, '')
-    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/javascript:/gi, 'blocked:');
+  let current = html;
+  let previous: string;
+  do {
+    previous = current;
+    current = current
+      .replace(DANGEROUS_TAG_OPENER, '&lt;')
+      .replace(INERT_BLOCK_TAGS, '')
+      .replace(INERT_SINGLE_TAGS, '')
+      .replace(EVENT_HANDLER_ATTR, ' ')
+      .replace(DANGEROUS_URL_SCHEME, 'blocked:');
+  } while (current !== previous);
+  return current.replace(DANGEROUS_TAG_OPENER, '&lt;');
 }

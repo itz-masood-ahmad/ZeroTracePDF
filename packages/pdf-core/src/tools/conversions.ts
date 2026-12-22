@@ -148,10 +148,11 @@ function parseSanitizedHtmlToBlocks(html: string): TextBlock[] {
       .replace(/<\/th>\s*<th[^>]*>/gi, ' | ')
       .replace(/<[^>]+>/g, ' ')
       .replace(/&nbsp;/gi, ' ')
-      .replace(/&amp;/gi, '&')
       .replace(/&lt;/gi, '<')
       .replace(/&gt;/gi, '>')
       .replace(/&quot;/gi, '"')
+      // &amp; last to avoid double-unescaping.
+      .replace(/&amp;/gi, '&')
       .replace(/\s+/g, ' ')
       .trim();
 
@@ -513,9 +514,12 @@ export async function convertPptxToPdf(
     let m: RegExpExecArray | null;
     while ((m = textRegex.exec(xml)) !== null) {
       const decoded = m[1]!
-        .replace(/&amp;/g, '&')
         .replace(/&lt;/g, '<')
         .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&apos;/g, "'")
+        // &amp; last to avoid double-unescaping.
+        .replace(/&amp;/g, '&')
         .trim();
       if (decoded) texts.push(decoded);
     }
@@ -603,12 +607,12 @@ export async function convertPdfToPdfa(
   const part = options.conformance === '1b' ? '1' : '2';
   const nowIso = new Date().toISOString();
   const title = (options.title || stripPdfExtension(file.name)).replace(/[<>&]/g, '');
-  const author = (options.author || 'LocalLeaf Archiver').replace(/[<>&]/g, '');
+  const author = (options.author || 'ZeroTracePDF Archiver').replace(/[<>&]/g, '');
 
   doc.setTitle(title);
   doc.setAuthor(author);
-  doc.setProducer('LocalLeaf PDF/A Converter');
-  doc.setCreator('LocalLeaf');
+  doc.setProducer('ZeroTracePDF PDF/A Converter');
+  doc.setCreator('ZeroTracePDF');
   doc.setCreationDate(new Date());
   doc.setModificationDate(new Date());
 

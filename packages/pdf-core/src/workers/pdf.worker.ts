@@ -1,14 +1,19 @@
 import * as Comlink from 'comlink';
 import qpdfWasmUrl from '@neslinesli93/qpdf-wasm/dist/qpdf.wasm?url';
 import type {
+  BatesNumberingOptions,
   CompressPdfOptions,
   CompressResult,
   CropOptions,
   ExtractedPageContent,
   ExtractPagesOptions,
+  FlattenPdfOptions,
   ImagesToPdfOptions,
   MergeOptions,
+  MetadataInspectResult,
+  MetadataScrubOptions,
   NewFormFieldSpec,
+  NupImpositionOptions,
   OcrPageData,
   OfficeToPdfOptions,
   OrganizePagesOptions,
@@ -53,6 +58,13 @@ import {
   signPdfLocally,
 } from '../tools/edit-redact-sign-forms.js';
 import { imagesToPdf } from '../tools/images-to-pdf.js';
+import {
+  addBatesAndHeaderFooter,
+  flattenPdf,
+  imposeNupOrBooklet,
+  inspectPdfMetadata,
+  updateOrScrubMetadata,
+} from '../tools/advanced.js';
 import { embedOcrTextLayer } from '../tools/ocr.js';
 import {
   extractPages,
@@ -223,6 +235,28 @@ export interface PdfWorkerApi {
     steps: WorkflowStep[],
     onProgress?: ProgressCallback,
   ): Promise<PdfOutputFile[]>;
+  inspectPdfMetadata(file: PdfInputFile): Promise<MetadataInspectResult>;
+  updateOrScrubMetadata(
+    file: PdfInputFile,
+    options: MetadataScrubOptions,
+    onProgress?: ProgressCallback,
+  ): Promise<PdfOutputFile>;
+  addBatesAndHeaderFooter(
+    file: PdfInputFile,
+    options: BatesNumberingOptions,
+    onProgress?: ProgressCallback,
+  ): Promise<PdfOutputFile>;
+  imposeNupOrBooklet(
+    file: PdfInputFile,
+    options: NupImpositionOptions,
+    onProgress?: ProgressCallback,
+  ): Promise<PdfOutputFile>;
+  flattenPdf(
+    file: PdfInputFile,
+    options: FlattenPdfOptions,
+    onProgress?: ProgressCallback,
+    visualPages?: Array<{ pngBytes: Uint8Array; widthPt: number; heightPt: number }>,
+  ): Promise<PdfOutputFile>;
   packageZip(files: PdfOutputFile[], zipName?: string): PdfOutputFile;
 }
 
@@ -272,6 +306,14 @@ const workerApi: PdfWorkerApi = {
     convertPdfToPdfa(file, options, onProgress, qpdfWasmUrl),
   runWorkflowOnFiles: (files, steps, onProgress) =>
     runWorkflowOnFiles(files, steps, onProgress, qpdfWasmUrl),
+  inspectPdfMetadata: (file) => inspectPdfMetadata(file),
+  updateOrScrubMetadata: (file, options, onProgress) =>
+    updateOrScrubMetadata(file, options, onProgress, qpdfWasmUrl),
+  addBatesAndHeaderFooter: (file, options, onProgress) =>
+    addBatesAndHeaderFooter(file, options, onProgress),
+  imposeNupOrBooklet: (file, options, onProgress) => imposeNupOrBooklet(file, options, onProgress),
+  flattenPdf: (file, options, onProgress, visualPages) =>
+    flattenPdf(file, options, onProgress, visualPages),
   packageZip: (files, zipName) => packageOutputsAsZip(files, zipName),
 };
 

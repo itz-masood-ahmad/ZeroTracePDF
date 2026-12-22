@@ -1,8 +1,8 @@
 import { defineConfig } from '@playwright/test';
 
-const basePath = process.env.VITE_BASE_PATH || '/localpdf-ci-check/';
+const basePath = process.env.VITE_BASE_PATH || '/zerotracepdf-ci-check/';
 const normalizedBase = basePath.endsWith('/') ? basePath : `${basePath}/`;
-const externalUrl = process.env.LOCALPDF_E2E_URL;
+const externalUrl = process.env.ZEROTRACEPDF_E2E_URL;
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -18,7 +18,7 @@ export default defineConfig({
     ? {}
     : {
         webServer: {
-          command: 'node scripts/serve-subpath-dist.mjs',
+          command: 'node scripts/ci/serve-subpath-dist.mjs',
           url: `http://127.0.0.1:4173${normalizedBase}`,
           reuseExistingServer: !process.env.CI,
           timeout: 30000,

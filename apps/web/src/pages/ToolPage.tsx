@@ -6,7 +6,7 @@ import {
   getToolBySlug,
   type PdfOutputFile,
   type ToolDefinition,
-} from '@localpdf/pdf-core';
+} from '@zerotracepdf/pdf-core';
 import { FileDropzone } from '../components/FileDropzone.js';
 import { ResultPanel } from '../components/ResultPanel.js';
 import {
@@ -17,6 +17,12 @@ import {
   RotatePdfPanel,
   WatermarkPdfPanel,
 } from '../components/tools/EditAndConvertToolPanels.js';
+import {
+  BatesNumberingPanel,
+  FlattenPdfPanel,
+  MetadataScrubPanel,
+  NupBookletPanel,
+} from '../components/tools/AdvancedToolsPanels.js';
 import {
   MergePdfPanel,
   OrganizePdfPanel,
@@ -81,10 +87,14 @@ function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
 
   const handleDownloadZip = async () => {
     if (outputs.length < 2) return;
-    const zipFile = await runPdfWorkerTask((api) =>
-      api.packageZip(outputs, `${tool.slug}-outputs.zip`),
-    );
-    triggerLocalDownload(zipFile);
+    try {
+      const zipFile = await runPdfWorkerTask((api) =>
+        api.packageZip(outputs, `${tool.slug}-outputs.zip`),
+      );
+      triggerLocalDownload(zipFile);
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'Unable to build the ZIP archive.');
+    }
   };
 
   const renderToolBody = () => {
@@ -136,6 +146,13 @@ function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
 
         {tool.id === 'merge-pdf' && <MergePdfPanel {...panelProps} />}
         {tool.id === 'split-pdf' && <SplitPdfPanel {...panelProps} />}
+        {tool.id === 'split-by-size' && <SplitPdfPanel defaultMode="by-size" {...panelProps} />}
+        {tool.id === 'nup-booklet-pdf' && <NupBookletPanel {...panelProps} />}
+        {tool.id === 'bates-pdf' && <BatesNumberingPanel {...panelProps} />}
+        {tool.id === 'metadata-pdf' && (
+          <MetadataScrubPanel key={`meta-${fileListKey}`} {...panelProps} />
+        )}
+        {tool.id === 'flatten-pdf' && <FlattenPdfPanel {...panelProps} />}
         {tool.id === 'remove-pages' && (
           <PageSelectionToolPanel key={`rem-${fileListKey}`} mode="remove" {...panelProps} />
         )}

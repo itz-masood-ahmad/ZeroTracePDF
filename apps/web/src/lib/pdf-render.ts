@@ -2,6 +2,7 @@ import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { createWorker } from 'tesseract.js';
 import {
+  gunzipIfNeeded,
   stripPdfExtension,
   type ExtractedPageContent,
   type ExtractedSpan,
@@ -9,7 +10,7 @@ import {
   type OcrWordBox,
   type PdfOutputFile,
   type RedactRegion,
-} from '@localpdf/pdf-core';
+} from '@zerotracepdf/pdf-core';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -32,12 +33,19 @@ function copyBytes(bytes: Uint8Array): Uint8Array {
   return out;
 }
 
+function loadPdfDocument(bytes: Uint8Array) {
+  return pdfjsLib.getDocument({
+    data: copyBytes(bytes),
+    enableXfa: false,
+  });
+}
+
 export async function renderPdfThumbnails(
   bytes: Uint8Array,
   maxPages = 60,
   scale = 0.35,
 ): Promise<PdfPreviewResult> {
-  const loadingTask = pdfjsLib.getDocument({ data: copyBytes(bytes) });
+  const loadingTask = loadPdfDocument(bytes);
   const pdf = await loadingTask.promise;
 
   try {
@@ -83,7 +91,7 @@ export async function renderPdfPagesToImages(
   scale: number,
   onProgress?: (progress: number, message: string) => void,
 ): Promise<PdfOutputFile[]> {
-  const loadingTask = pdfjsLib.getDocument({ data: copyBytes(bytes) });
+  const loadingTask = loadPdfDocument(bytes);
   const pdf = await loadingTask.promise;
   const stem = stripPdfExtension(originalFilename);
   const ext = format === 'image/png' ? 'png' : 'jpg';
@@ -145,7 +153,7 @@ export async function rasterizePdfPagesForCompression(
   jpegQuality: number,
   onProgress?: (progress: number, message: string) => void,
 ): Promise<Array<{ jpegBytes: Uint8Array; widthPt: number; heightPt: number }>> {
-  const loadingTask = pdfjsLib.getDocument({ data: copyBytes(bytes) });
+  const loadingTask = loadPdfDocument(bytes);
   const pdf = await loadingTask.promise;
   const pages: Array<{ jpegBytes: Uint8Array; widthPt: number; heightPt: number }> = [];
 
@@ -206,7 +214,7 @@ export async function renderPagesWithBurnedRedactions(
     byPage.set(reg.pageIndex, arr);
   }
 
-  const loadingTask = pdfjsLib.getDocument({ data: copyBytes(bytes) });
+  const loadingTask = loadPdfDocument(bytes);
   const pdf = await loadingTask.promise;
   const result: Array<{
     pageIndex: number;
@@ -272,12 +280,18 @@ export async function renderPagesWithBurnedRedactions(
   }
 }
 
-export async function renderSinglePageToRgba(
+async function renderPdfPageCanvas(
   bytes: Uint8Array,
   pageNumber: number,
-  scale = 1.25,
-): Promise<{ rgba: Uint8ClampedArray; width: number; height: number; dataUrl: string }> {
-  const loadingTask = pdfjsLib.getDocument({ data: copyBytes(bytes) });
+  scale: number,
+): Promise<{
+  pageCount: number;
+  pageNumber: number;
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  cleanup: () => Promise<void>;
+}> {
+  const loadingTask = loadPdfDocument(bytes);
   const pdf = await loadingTask.promise;
   try {
     const safePage = Math.min(Math.max(1, pageNumber), pdf.numPages);
@@ -287,27 +301,81 @@ export async function renderSinglePageToRgba(
     canvas.width = Math.max(1, Math.floor(viewport.width));
     canvas.height = Math.max(1, Math.floor(viewport.height));
     const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('Unable to create 2D canvas context.');
+    if (!ctx) {
+      page.cleanup();
+      throw new Error('Unable to create 2D canvas context.');
+    }
 
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     await page.render({ canvas, canvasContext: ctx, viewport }).promise;
-
-    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const dataUrl = canvas.toDataURL('image/png');
     page.cleanup();
-    canvas.width = 0;
-    canvas.height = 0;
 
+    return {
+      pageCount: pdf.numPages,
+      pageNumber: safePage,
+      canvas,
+      ctx,
+      cleanup: async () => {
+        canvas.width = 0;
+        canvas.height = 0;
+        await pdf.cleanup();
+        await loadingTask.destroy();
+      },
+    };
+  } catch (err) {
+    await pdf.cleanup();
+    await loadingTask.destroy();
+    throw err;
+  }
+}
+
+export async function renderSinglePageToRgba(
+  bytes: Uint8Array,
+  pageNumber: number,
+  scale = 1.25,
+): Promise<{ rgba: Uint8ClampedArray; width: number; height: number; dataUrl: string }> {
+  const rendered = await renderPdfPageCanvas(bytes, pageNumber, scale);
+  try {
+    const imageData = rendered.ctx.getImageData(
+      0,
+      0,
+      rendered.canvas.width,
+      rendered.canvas.height,
+    );
     return {
       rgba: imageData.data,
       width: imageData.width,
       height: imageData.height,
-      dataUrl,
+      dataUrl: rendered.canvas.toDataURL('image/png'),
     };
   } finally {
-    await pdf.cleanup();
-    await loadingTask.destroy();
+    await rendered.cleanup();
+  }
+}
+
+export async function renderPdfPagePreview(
+  bytes: Uint8Array,
+  pageNumber: number,
+  scale = 1.4,
+): Promise<{
+  pageCount: number;
+  pageNumber: number;
+  width: number;
+  height: number;
+  dataUrl: string;
+}> {
+  const rendered = await renderPdfPageCanvas(bytes, pageNumber, scale);
+  try {
+    return {
+      pageCount: rendered.pageCount,
+      pageNumber: rendered.pageNumber,
+      width: rendered.canvas.width,
+      height: rendered.canvas.height,
+      dataUrl: rendered.canvas.toDataURL('image/png'),
+    };
+  } finally {
+    await rendered.cleanup();
   }
 }
 
@@ -315,7 +383,7 @@ export async function extractPdfStructuredContent(
   bytes: Uint8Array,
   onProgress?: (progress: number, message: string) => void,
 ): Promise<ExtractedPageContent[]> {
-  const loadingTask = pdfjsLib.getDocument({ data: copyBytes(bytes) });
+  const loadingTask = loadPdfDocument(bytes);
   const pdf = await loadingTask.promise;
   const pages: ExtractedPageContent[] = [];
 
@@ -394,11 +462,13 @@ export async function extractPdfStructuredContent(
 
 /**
  * Runs 100% offline Tesseract OCR locally using assets bundled under `${BASE_URL}tesseract/`
+ * (or user-provided `.traineddata` / `.traineddata.gz` bytes for any language)
  * with zero external CDN requests and terminates the Tesseract worker immediately afterward.
  */
 export async function runLocalTesseractOcr(
   bytes: Uint8Array,
   onProgress?: (progress: number, message: string) => void,
+  customTrainedDataBytes?: Uint8Array,
 ): Promise<OcrPageData[]> {
   const baseHref = new URL(import.meta.env.BASE_URL || '/', window.location.href).href;
   const tessBase = new URL('tesseract/', baseHref).href;
@@ -426,7 +496,17 @@ export async function runLocalTesseractOcr(
     gzip: true,
   });
 
-  const loadingTask = pdfjsLib.getDocument({ data: copyBytes(bytes) });
+  if (customTrainedDataBytes && customTrainedDataBytes.byteLength > 0) {
+    onProgress?.(8, 'Loading custom offline traineddata model into WASM MEMFS...');
+    const decompressed = gunzipIfNeeded(customTrainedDataBytes);
+    const fsWorker = worker as unknown as {
+      FS(method: string, args: unknown[]): Promise<unknown>;
+    };
+    await fsWorker.FS('writeFile', ['eng.traineddata', decompressed]);
+    await worker.reinitialize('eng');
+  }
+
+  const loadingTask = loadPdfDocument(bytes);
   const pdf = await loadingTask.promise;
   const results: OcrPageData[] = [];
 

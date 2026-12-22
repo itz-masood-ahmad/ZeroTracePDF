@@ -26,9 +26,10 @@ test.describe('GitHub Pages Subpath & Zero-Network Privacy Audit', () => {
     });
 
     await page.goto('./');
-    await expect(page.getByText('LocalLeaf').first()).toBeVisible();
+    await expect(page.getByText('ZeroTracePDF').first()).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Lock / Protect PDF' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Unlock PDF' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Metadata & Zero-Trace Scrub' })).toBeVisible();
     expect(errors).toEqual([]);
   });
 
@@ -257,6 +258,115 @@ test.describe('GitHub Pages Subpath & Zero-Network Privacy Audit', () => {
     await page.getByRole('button', { name: 'Convert HTML to PDF' }).click();
     await expect(page.getByText(/Ready — Processed 100% Locally/)).toBeVisible({ timeout: 20000 });
     expect(alertTriggered).toBe(false);
+
+    expect(externalRequests).toEqual([]);
+  });
+
+  test('previews processed PDF in-place without downloading and handles share cleanly', async ({
+    page,
+    baseURL,
+  }) => {
+    const origin = new URL(baseURL!).origin;
+    const externalRequests: string[] = [];
+    let downloadTriggered = false;
+
+    page.on('request', (req) => {
+      const url = req.url();
+      if (!url.startsWith(origin) && !url.startsWith('blob:') && !url.startsWith('data:')) {
+        externalRequests.push(url);
+      }
+    });
+    page.on('download', () => {
+      downloadTriggered = true;
+    });
+
+    const pdfA = await makePdfBuffer(1);
+    const pdfB = await makePdfBuffer(2);
+
+    await page.goto('./#/tools/merge-pdf');
+    await page.locator('input[type="file"]').setInputFiles([
+      { name: 'one.pdf', mimeType: 'application/pdf', buffer: pdfA },
+      { name: 'two.pdf', mimeType: 'application/pdf', buffer: pdfB },
+    ]);
+    await page.getByRole('button', { name: 'Merge 2 PDFs' }).click();
+    await expect(page.getByText(/Ready — Processed 100% Locally/)).toBeVisible({ timeout: 20000 });
+
+    await page.getByRole('button', { name: 'View Here' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText('Page 1 of 3')).toBeVisible({ timeout: 15000 });
+    await expect(dialog.locator('img[alt="merged.pdf page 1"]')).toBeVisible();
+
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect(dialog.getByText('Page 2 of 3')).toBeVisible({ timeout: 15000 });
+    await expect(dialog.locator('img[alt="merged.pdf page 2"]')).toBeVisible();
+
+    await dialog.getByRole('button', { name: 'Close preview' }).click();
+    await expect(dialog).toBeHidden();
+    expect(downloadTriggered).toBe(false);
+
+    await page.evaluate(() => {
+      let callCount = 0;
+      Object.defineProperty(navigator, 'canShare', {
+        configurable: true,
+        value: () => callCount === 0,
+      });
+      Object.defineProperty(navigator, 'share', {
+        configurable: true,
+        value: async (data: ShareData) => {
+          callCount += 1;
+          if (!data.files?.length) {
+            throw new Error('Expected File payload in navigator.share');
+          }
+        },
+      });
+    });
+
+    await page.getByRole('button', { name: 'Share' }).click();
+    await expect(page.getByRole('status')).toContainText(
+      'Shared "merged.pdf" cleanly without saving to Downloads.',
+    );
+
+    await page.getByRole('button', { name: 'Share' }).click();
+    await expect(page.getByRole('status')).toContainText(
+      'Direct file sharing is not supported by this browser',
+    );
+    expect(externalRequests).toEqual([]);
+  });
+
+  test('scrubs PDF metadata and applies Bates stamps offline with zero network calls', async ({
+    page,
+    baseURL,
+  }) => {
+    const origin = new URL(baseURL!).origin;
+    const externalRequests: string[] = [];
+
+    page.on('request', (req) => {
+      const url = req.url();
+      if (!url.startsWith(origin) && !url.startsWith('blob:') && !url.startsWith('data:')) {
+        externalRequests.push(url);
+      }
+    });
+
+    const samplePdf = await makePdfBuffer(2);
+
+    await page.goto('./#/tools/metadata-pdf');
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'secret-draft.pdf',
+      mimeType: 'application/pdf',
+      buffer: samplePdf,
+    });
+    await page.getByRole('button', { name: 'Scrub All Metadata & XMP' }).click();
+    await expect(page.getByText(/Ready — Processed 100% Locally/)).toBeVisible({ timeout: 20000 });
+
+    await page.goto('./#/tools/bates-pdf');
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'exhibits.pdf',
+      mimeType: 'application/pdf',
+      buffer: samplePdf,
+    });
+    await page.getByRole('button', { name: 'Apply Bates & Headers' }).click();
+    await expect(page.getByText(/Ready — Processed 100% Locally/)).toBeVisible({ timeout: 20000 });
 
     expect(externalRequests).toEqual([]);
   });

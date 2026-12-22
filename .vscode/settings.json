@@ -1,0 +1,33 @@
+{
+  "explorer.fileNesting.enabled": true,
+  "explorer.fileNesting.expand": false,
+  "explorer.fileNesting.patterns": {
+    "package.json": "package-lock.json, .npmrc, tsconfig*.json, eslint.config.*, .prettierignore, vitest.config.*, playwright.config.*, capacitor.config.*",
+    "README.md": "LICENSE, CHANGELOG.md",
+    ".gitignore": ".gitattributes",
+    "*.ts": "${capture}.test.ts, ${capture}.spec.ts",
+    "*.tsx": "${capture}.test.tsx, ${capture}.spec.tsx"
+  },
+  "files.exclude": {
+    "**/.git": true,
+    "**/node_modules": true,
+    "test-results": true,
+    "playwright-report": true,
+    "coverage": true,
+    "apps/android/.gradle": true,
+    "apps/android/app/build": true,
+    "apps/android/build": true
+  },
+  "search.exclude": {
+    "**/dist": true,
+    "package-lock.json": true,
+    "apps/android/app/src/main/assets/public": true
+  },
+  "editor.defaultFormatter": "esbenp.prettier-vscode",
+  "editor.formatOnSave": true,
+  "editor.codeActionsOnSave": {
+    "source.fixAll.eslint": "explicit"
+  },
+  "typescript.tsdk": "node_modules/typescript/lib",
+  "files.eol": "\n"
+}

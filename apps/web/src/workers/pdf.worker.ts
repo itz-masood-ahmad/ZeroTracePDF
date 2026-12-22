@@ -1,1 +1,1 @@
-import '@localpdf/pdf-core/worker';
+import '@zerotracepdf/pdf-core/worker';

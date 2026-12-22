@@ -6,7 +6,7 @@ import {
   type OfficeToPdfOptions,
   type PdfOutputFile,
   type PdfToPdfaOptions,
-} from '@localpdf/pdf-core';
+} from '@zerotracepdf/pdf-core';
 import {
   isNativeAndroidApp,
   runNativeDocumentScanner,
@@ -284,7 +284,7 @@ export function OfficeToPdfPanel({ files, onComplete }: ToolPanelProps) {
 
 export function HtmlToPdfPanel({ files, onComplete }: ToolPanelProps) {
   const [rawHtml, setRawHtml] = useState(
-    '<h1>LocalLeaf HTML Export</h1>\n<p>Sanitized HTML rendered cleanly to PDF with zero scripts allowed.</p>\n<ul><li>Zero Server Uploads</li><li>XSS-Safe Sanitizer</li></ul>',
+    '<h1>ZeroTracePDF HTML Export</h1>\n<p>Sanitized HTML rendered cleanly to PDF with zero scripts allowed.</p>\n<ul><li>Zero Server Uploads</li><li>XSS-Safe Sanitizer</li></ul>',
   );
   const [liveUrl, setLiveUrl] = useState('');
   const [busy, setBusy] = useState(false);

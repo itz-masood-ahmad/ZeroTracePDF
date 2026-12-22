@@ -1,5 +1,13 @@
-import { zipSync } from 'fflate';
+import { gunzipSync, zipSync } from 'fflate';
 import type { PdfOutputFile } from '../types.js';
+import { sanitizeFilename } from './security-hygiene.js';
+
+export function gunzipIfNeeded(bytes: Uint8Array): Uint8Array {
+  if (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) {
+    return gunzipSync(bytes);
+  }
+  return bytes;
+}
 
 export function stripPdfExtension(filename: string): string {
   return filename.replace(/\.pdf$/i, '') || 'document';
@@ -12,18 +20,20 @@ export function buildOutputFilename(originalName: string, suffix: string, ext = 
 
 export function packageOutputsAsZip(
   files: PdfOutputFile[],
-  zipName = 'localpdf-output.zip',
+  zipName = 'zerotracepdf-output.zip',
 ): PdfOutputFile {
   const entries: Record<string, Uint8Array> = {};
   const usedNames = new Set<string>();
 
   for (const file of files) {
-    let candidate = file.name;
+    // Prevent zip-slip paths.
+    const safeName = sanitizeFilename(file.name, 'file');
+    let candidate = safeName;
     let counter = 1;
     while (usedNames.has(candidate)) {
-      const dotIdx = file.name.lastIndexOf('.');
-      const stem = dotIdx > 0 ? file.name.slice(0, dotIdx) : file.name;
-      const ext = dotIdx > 0 ? file.name.slice(dotIdx) : '';
+      const dotIdx = safeName.lastIndexOf('.');
+      const stem = dotIdx > 0 ? safeName.slice(0, dotIdx) : safeName;
+      const ext = dotIdx > 0 ? safeName.slice(dotIdx) : '';
       candidate = `${stem}-${counter}${ext}`;
       counter += 1;
     }

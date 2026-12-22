@@ -4,7 +4,7 @@ import {
   parseWorkflowDefinition,
   type SavedWorkflowDefinition,
   type WorkflowStep,
-} from '@localpdf/pdf-core';
+} from '@zerotracepdf/pdf-core';
 import { fileToPdfInput, runPdfWorkerTask, triggerLocalDownload } from '../../lib/pdf-client.js';
 import { ActionFooter } from './ActionFooter.js';
 import type { ToolPanelProps } from './SecurityToolPanels.js';
@@ -76,6 +76,20 @@ function createDefaultStep(type: WorkflowStep['type']): WorkflowStep {
       };
     case 'unlock':
       return { id, type: 'unlock', label: 'Unlock PDF', options: { password: '' } };
+    case 'flatten':
+      return {
+        id,
+        type: 'flatten',
+        label: 'Flatten Forms & Scripts',
+        options: { mode: 'acroform', stripScripts: true },
+      };
+    case 'scrub-metadata':
+      return {
+        id,
+        type: 'scrub-metadata',
+        label: 'Scrub Metadata & XMP',
+        options: { mode: 'scrub', deepRewrite: true },
+      };
   }
 }
 
@@ -108,7 +122,7 @@ export function WorkflowToolPanel({ files, onComplete }: ToolPanelProps) {
     const def: SavedWorkflowDefinition = {
       schemaVersion: 1,
       name: workflowName,
-      description: 'Exported LocalPDF zero-DB workflow pipeline',
+      description: 'Exported ZeroTracePDF zero-DB workflow pipeline',
       steps,
     };
     const bytes = new TextEncoder().encode(JSON.stringify(def, null, 2));
@@ -207,6 +221,8 @@ export function WorkflowToolPanel({ files, onComplete }: ToolPanelProps) {
               ['page-numbers', 'Page Numbers'],
               ['compress', 'Compress'],
               ['repair', 'Repair'],
+              ['flatten', 'Flatten'],
+              ['scrub-metadata', 'Scrub Metadata'],
               ['protect', 'Lock AES-256'],
             ] as const
           ).map(([type, label]) => (

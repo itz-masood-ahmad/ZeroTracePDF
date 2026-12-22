@@ -1,12 +1,22 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
-export interface LocalLeafNativePlugin {
+export interface ZeroTraceNativePlugin {
   scanDocument(): Promise<{ imagesBase64: string[] }>;
   printLiveUrlToPdf(options: { url: string }): Promise<{ started: boolean }>;
   setSecureScreen(options: { enabled: boolean }): Promise<{ enabled: boolean }>;
+  shareFile(options: {
+    filename: string;
+    mimeType: string;
+    dataBase64: string;
+  }): Promise<{ started: boolean }>;
+  openFileWithApp(options: {
+    filename: string;
+    mimeType: string;
+    dataBase64: string;
+  }): Promise<{ started: boolean }>;
 }
 
-const LocalLeafNative = registerPlugin<LocalLeafNativePlugin>('LocalLeafNative');
+const ZeroTraceNative = registerPlugin<ZeroTraceNativePlugin>('ZeroTraceNative');
 
 export function isNativeAndroidApp(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
@@ -14,7 +24,7 @@ export function isNativeAndroidApp(): boolean {
 
 export async function runNativeDocumentScanner(): Promise<File[] | null> {
   if (!isNativeAndroidApp()) return null;
-  const res = await LocalLeafNative.scanDocument();
+  const res = await ZeroTraceNative.scanDocument();
   return res.imagesBase64.map((b64, idx) => {
     const binary = atob(b64);
     const bytes = new Uint8Array(binary.length);
@@ -27,12 +37,50 @@ export async function runNativeDocumentScanner(): Promise<File[] | null> {
 
 export async function runNativeUrlToPdf(url: string): Promise<boolean> {
   if (!isNativeAndroidApp()) return false;
-  const res = await LocalLeafNative.printLiveUrlToPdf({ url });
+  const res = await ZeroTraceNative.printLiveUrlToPdf({ url });
   return res.started;
 }
 
 export async function toggleNativeSecureScreen(enabled: boolean): Promise<boolean> {
   if (!isNativeAndroidApp()) return false;
-  const res = await LocalLeafNative.setSecureScreen({ enabled });
+  const res = await ZeroTraceNative.setSecureScreen({ enabled });
   return res.enabled;
+}
+
+function uint8ArrayToBase64(bytes: Uint8Array): string {
+  const chunkSize = 0x8000;
+  const chunks: string[] = [];
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const slice = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
+    chunks.push(String.fromCharCode(...slice));
+  }
+  return btoa(chunks.join(''));
+}
+
+export async function shareNativeOutputFile(
+  filename: string,
+  mimeType: string,
+  bytes: Uint8Array,
+): Promise<boolean> {
+  if (!isNativeAndroidApp()) return false;
+  const res = await ZeroTraceNative.shareFile({
+    filename,
+    mimeType,
+    dataBase64: uint8ArrayToBase64(bytes),
+  });
+  return res.started;
+}
+
+export async function openNativeOutputFile(
+  filename: string,
+  mimeType: string,
+  bytes: Uint8Array,
+): Promise<boolean> {
+  if (!isNativeAndroidApp()) return false;
+  const res = await ZeroTraceNative.openFileWithApp({
+    filename,
+    mimeType,
+    dataBase64: uint8ArrayToBase64(bytes),
+  });
+  return res.started;
 }

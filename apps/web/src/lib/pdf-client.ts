@@ -4,7 +4,13 @@ import {
   type PdfInputFile,
   type PdfOutputFile,
   type PdfWorkerApi,
-} from '@localpdf/pdf-core';
+} from '@zerotracepdf/pdf-core';
+
+import {
+  isNativeAndroidApp,
+  openNativeOutputFile,
+  shareNativeOutputFile,
+} from './android-bridge.js';
 
 function createPdfWorker(): Worker {
   return new Worker(new URL('../workers/pdf.worker.ts', import.meta.url), {
@@ -66,10 +72,14 @@ export async function imageFileToPdfInput(file: File): Promise<PdfInputFile> {
   };
 }
 
-export function triggerLocalDownload(output: PdfOutputFile): void {
+export function createOutputBlob(output: PdfOutputFile): Blob {
   const copy = new Uint8Array(output.bytes.byteLength);
   copy.set(output.bytes);
-  const blob = new Blob([copy.buffer], { type: output.mimeType });
+  return new Blob([copy.buffer], { type: output.mimeType });
+}
+
+export function triggerLocalDownload(output: PdfOutputFile): void {
+  const blob = createOutputBlob(output);
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
@@ -78,6 +88,60 @@ export function triggerLocalDownload(output: PdfOutputFile): void {
   anchor.click();
   document.body.removeChild(anchor);
   window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+/**
+ * Opens the processed artifact in a new browser tab from memory (or an external Android viewer app)
+ * without triggering a permanent download into the user's Downloads folder.
+ */
+export async function openOutputWithoutDownload(output: PdfOutputFile): Promise<boolean> {
+  if (isNativeAndroidApp()) {
+    return openNativeOutputFile(output.name, output.mimeType, output.bytes);
+  }
+  const blob = createOutputBlob(output);
+  const url = URL.createObjectURL(blob);
+  // "noopener" makes window.open() return null, so detach the opener manually.
+  const opened = window.open(url, '_blank');
+  if (!opened) {
+    URL.revokeObjectURL(url);
+    return false;
+  }
+  opened.opener = null;
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  return true;
+}
+
+/**
+ * Shares an in-memory file using Android native chooser (APK) or Web Share API Level 2 (PWA/Browser).
+ */
+export async function shareOutputFile(
+  output: PdfOutputFile,
+): Promise<'shared' | 'unsupported' | 'cancelled'> {
+  if (isNativeAndroidApp()) {
+    const started = await shareNativeOutputFile(output.name, output.mimeType, output.bytes);
+    return started ? 'shared' : 'unsupported';
+  }
+
+  if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') {
+    return 'unsupported';
+  }
+
+  const blob = createOutputBlob(output);
+  const file = new File([blob], output.name, { type: output.mimeType });
+
+  if (typeof navigator.canShare === 'function' && !navigator.canShare({ files: [file] })) {
+    return 'unsupported';
+  }
+
+  try {
+    await navigator.share({ files: [file], title: output.name });
+    return 'shared';
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      return 'cancelled';
+    }
+    throw err;
+  }
 }
 
 export function formatBytes(bytes: number): string {
