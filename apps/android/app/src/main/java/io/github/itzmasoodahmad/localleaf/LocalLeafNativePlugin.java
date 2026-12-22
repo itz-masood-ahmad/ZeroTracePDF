@@ -1,6 +1,7 @@
 package io.github.itzmasoodahmad.localleaf;
 
 import android.app.Activity;
+import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
@@ -25,6 +26,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 
 @CapacitorPlugin(name = "LocalLeafNative")
@@ -166,6 +168,118 @@ public class LocalLeafNativePlugin extends Plugin {
             });
             webView.loadUrl(rawUrl);
         });
+    }
+
+    /**
+     * Shares a locally processed file via Android's native chooser using ephemeral FileProvider cache storage.
+     */
+    @PluginMethod
+    public void shareFile(PluginCall call) {
+        launchEphemeralIntent(call, Intent.ACTION_SEND);
+    }
+
+    /**
+     * Opens a locally processed file in an external Android viewer without saving it to Downloads.
+     */
+    @PluginMethod
+    public void openFileWithApp(PluginCall call) {
+        launchEphemeralIntent(call, Intent.ACTION_VIEW);
+    }
+
+    private void launchEphemeralIntent(PluginCall call, String action) {
+        Activity activity = getActivity();
+        if (activity == null) {
+            call.reject("Activity unavailable.");
+            return;
+        }
+        String rawName = call.getString("filename", "document.pdf");
+        String mimeType = call.getString("mimeType", "application/pdf");
+        String base64Data = call.getString("dataBase64", "");
+        if (base64Data == null || base64Data.isEmpty()) {
+            call.reject("Missing file data.");
+            return;
+        }
+
+        try {
+            File tempFile = writeEphemeralShareFile(activity, rawName, base64Data);
+            Uri uri = FileProvider.getUriForFile(
+                activity,
+                activity.getPackageName() + ".fileprovider",
+                tempFile
+            );
+            String safeMime = (mimeType != null && !mimeType.isEmpty()) ? mimeType : "application/pdf";
+
+            Intent intent = new Intent(action);
+            if (Intent.ACTION_SEND.equals(action)) {
+                intent.setType(safeMime);
+                intent.putExtra(Intent.EXTRA_STREAM, uri);
+                intent.putExtra(Intent.EXTRA_SUBJECT, tempFile.getName());
+            } else {
+                intent.setDataAndType(uri, safeMime);
+            }
+            intent.setClipData(ClipData.newRawUri(tempFile.getName(), uri));
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+
+            String chooserTitle = Intent.ACTION_SEND.equals(action)
+                ? "Share " + tempFile.getName()
+                : "Open " + tempFile.getName();
+            Intent chooser = Intent.createChooser(intent, chooserTitle);
+            activity.runOnUiThread(() -> activity.startActivity(chooser));
+
+            JSObject ret = new JSObject();
+            ret.put("started", true);
+            call.resolve(ret);
+        } catch (Exception ex) {
+            call.reject("Unable to launch Android intent: " + ex.getMessage());
+        }
+    }
+
+    private static File writeEphemeralShareFile(Activity activity, String rawName, String base64Data)
+        throws IOException {
+        File shareRoot = new File(activity.getCacheDir(), "localleaf-share");
+        if (!shareRoot.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            shareRoot.mkdirs();
+        }
+        pruneExpiredShareDirs(shareRoot, 10 * 60 * 1000L);
+
+        String leaf = rawName == null ? "document.pdf" : rawName.replaceAll("^.*[/\\\\]", "");
+        String safeName = leaf.replaceAll("[<>:\"/\\\\|?*\\x00-\\x1F]", "_").replaceAll("\\.\\.+", ".");
+        if (safeName.isEmpty() || safeName.startsWith(".")) {
+            safeName = "document.pdf";
+        }
+
+        File jobDir = new File(shareRoot, String.valueOf(System.currentTimeMillis()));
+        //noinspection ResultOfMethodCallIgnored
+        jobDir.mkdirs();
+        File target = new File(jobDir, safeName);
+        byte[] decoded = Base64.decode(base64Data, Base64.DEFAULT);
+        try (FileOutputStream out = new FileOutputStream(target)) {
+            out.write(decoded);
+        }
+        return target;
+    }
+
+    private static void pruneExpiredShareDirs(File root, long maxAgeMs) {
+        File[] children = root.listFiles();
+        if (children == null) return;
+        long cutoff = System.currentTimeMillis() - maxAgeMs;
+        for (File child : children) {
+            if (child.lastModified() < cutoff) {
+                deleteRecursive(child);
+            }
+        }
+    }
+
+    private static void deleteRecursive(File file) {
+        File[] nested = file.listFiles();
+        if (nested != null) {
+            for (File child : nested) {
+                deleteRecursive(child);
+            }
+        }
+        //noinspection ResultOfMethodCallIgnored
+        file.delete();
     }
 
     private static byte[] readAllBytes(File file) throws IOException {

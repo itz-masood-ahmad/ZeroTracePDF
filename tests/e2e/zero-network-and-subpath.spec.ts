@@ -260,4 +260,52 @@ test.describe('GitHub Pages Subpath & Zero-Network Privacy Audit', () => {
 
     expect(externalRequests).toEqual([]);
   });
+
+  test('previews processed PDF in-place without downloading and handles share cleanly', async ({
+    page,
+    baseURL,
+  }) => {
+    const origin = new URL(baseURL!).origin;
+    const externalRequests: string[] = [];
+    let downloadTriggered = false;
+
+    page.on('request', (req) => {
+      const url = req.url();
+      if (!url.startsWith(origin) && !url.startsWith('blob:') && !url.startsWith('data:')) {
+        externalRequests.push(url);
+      }
+    });
+    page.on('download', () => {
+      downloadTriggered = true;
+    });
+
+    const pdfA = await makePdfBuffer(1);
+    const pdfB = await makePdfBuffer(2);
+
+    await page.goto('./#/tools/merge-pdf');
+    await page.locator('input[type="file"]').setInputFiles([
+      { name: 'one.pdf', mimeType: 'application/pdf', buffer: pdfA },
+      { name: 'two.pdf', mimeType: 'application/pdf', buffer: pdfB },
+    ]);
+    await page.getByRole('button', { name: 'Merge 2 PDFs' }).click();
+    await expect(page.getByText(/Ready — Processed 100% Locally/)).toBeVisible({ timeout: 20000 });
+
+    await page.getByRole('button', { name: 'View Here' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText('Page 1 of 3')).toBeVisible({ timeout: 15000 });
+    await expect(dialog.locator('img[alt="merged.pdf page 1"]')).toBeVisible();
+
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect(dialog.getByText('Page 2 of 3')).toBeVisible({ timeout: 15000 });
+    await expect(dialog.locator('img[alt="merged.pdf page 2"]')).toBeVisible();
+
+    await dialog.getByRole('button', { name: 'Close preview' }).click();
+    await expect(dialog).toBeHidden();
+    expect(downloadTriggered).toBe(false);
+
+    await page.getByRole('button', { name: 'Share' }).click();
+    await expect(page.getByText(/Shared|not supported by this browser/i)).toBeVisible();
+    expect(externalRequests).toEqual([]);
+  });
 });
