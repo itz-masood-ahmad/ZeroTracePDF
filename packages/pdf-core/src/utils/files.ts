@@ -1,5 +1,6 @@
 import { gunzipSync, zipSync } from 'fflate';
 import type { PdfOutputFile } from '../types.js';
+import { sanitizeFilename } from './security-hygiene.js';
 
 export function gunzipIfNeeded(bytes: Uint8Array): Uint8Array {
   if (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) {
@@ -25,12 +26,14 @@ export function packageOutputsAsZip(
   const usedNames = new Set<string>();
 
   for (const file of files) {
-    let candidate = file.name;
+    // Never trust entry names: strip directories and traversal segments (zip-slip).
+    const safeName = sanitizeFilename(file.name, 'file');
+    let candidate = safeName;
     let counter = 1;
     while (usedNames.has(candidate)) {
-      const dotIdx = file.name.lastIndexOf('.');
-      const stem = dotIdx > 0 ? file.name.slice(0, dotIdx) : file.name;
-      const ext = dotIdx > 0 ? file.name.slice(dotIdx) : '';
+      const dotIdx = safeName.lastIndexOf('.');
+      const stem = dotIdx > 0 ? safeName.slice(0, dotIdx) : safeName;
+      const ext = dotIdx > 0 ? safeName.slice(dotIdx) : '';
       candidate = `${stem}-${counter}${ext}`;
       counter += 1;
     }

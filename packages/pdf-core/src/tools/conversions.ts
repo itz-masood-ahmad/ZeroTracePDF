@@ -148,10 +148,11 @@ function parseSanitizedHtmlToBlocks(html: string): TextBlock[] {
       .replace(/<\/th>\s*<th[^>]*>/gi, ' | ')
       .replace(/<[^>]+>/g, ' ')
       .replace(/&nbsp;/gi, ' ')
-      .replace(/&amp;/gi, '&')
       .replace(/&lt;/gi, '<')
       .replace(/&gt;/gi, '>')
       .replace(/&quot;/gi, '"')
+      // Decode &amp; last so "&amp;lt;" becomes the literal text "&lt;", not "<".
+      .replace(/&amp;/gi, '&')
       .replace(/\s+/g, ' ')
       .trim();
 
@@ -513,9 +514,12 @@ export async function convertPptxToPdf(
     let m: RegExpExecArray | null;
     while ((m = textRegex.exec(xml)) !== null) {
       const decoded = m[1]!
-        .replace(/&amp;/g, '&')
         .replace(/&lt;/g, '<')
         .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&apos;/g, "'")
+        // Decode &amp; last to avoid double-unescaping "&amp;lt;".
+        .replace(/&amp;/g, '&')
         .trim();
       if (decoded) texts.push(decoded);
     }

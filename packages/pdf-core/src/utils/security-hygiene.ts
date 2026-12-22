@@ -89,14 +89,35 @@ export function assertMagicHeader(
   }
 }
 
+// Elements whose content must be dropped entirely (not just the tags).
+const DANGEROUS_BLOCK_TAGS =
+  /<(script|style|iframe|object|template|noscript|svg|math)\b[^>]*>[\s\S]*?<\/\1[^>]*>/gi;
+// Any remaining opening/closing tag of an element that can execute code, load content or navigate.
+const DANGEROUS_SINGLE_TAGS =
+  /<\/?(?:script|style|iframe|object|embed|frame|frameset|base|link|meta|form|svg|math|template|noscript|applet)\b[^>]*>/gi;
+// Event-handler attributes may follow whitespace, a slash or a quote: <svg/onload=...>
+const EVENT_HANDLER_ATTR = /[\s/"']on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
+// Executable URL schemes, allowing whitespace/control chars browsers ignore inside the scheme.
+const DANGEROUS_URL_SCHEME =
+  /(?:j[\s\0]*a[\s\0]*v[\s\0]*a|v[\s\0]*b)[\s\0]*s[\s\0]*c[\s\0]*r[\s\0]*i[\s\0]*p[\s\0]*t[\s\0]*:|data[\s\0]*:/gi;
+
 /**
- * Strips script tags, event handlers, and javascript: URIs when rendering HTML input safely.
+ * Strips script-capable elements, event handlers and executable URL schemes before
+ * HTML is previewed (inside a sandboxed iframe) or converted to PDF text blocks.
+ * Replacement repeats until the output is stable so nested payloads such as
+ * "<scr<script>ipt>" cannot reassemble into a live tag.
  */
 export function sanitizeHtmlForStaticRender(html: string): string {
-  return html
-    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-    .replace(/<object\b[^<]*(?:(?!<\/object>)<[^<]*)*<\/object>/gi, '')
-    .replace(/<embed\b[^>]*>/gi, '')
-    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/javascript:/gi, 'blocked:');
+  let current = html;
+  for (let pass = 0; pass < 10; pass++) {
+    const next = current
+      .replace(DANGEROUS_BLOCK_TAGS, '')
+      .replace(DANGEROUS_SINGLE_TAGS, '')
+      .replace(EVENT_HANDLER_ATTR, ' ')
+      .replace(DANGEROUS_URL_SCHEME, 'blocked:');
+    if (next === current) return next;
+    current = next;
+  }
+  // Still changing after many passes: input is adversarial, so drop all markup.
+  return current.replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
