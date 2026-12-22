@@ -95,6 +95,9 @@ const DANGEROUS_BLOCK_TAGS =
 // Any remaining opening/closing tag of an element that can execute code, load content or navigate.
 const DANGEROUS_SINGLE_TAGS =
   /<\/?(?:script|style|iframe|object|embed|frame|frameset|base|link|meta|form|svg|math|template|noscript|applet)\b[^>]*>/gi;
+// The "<" that would open a dangerous tag, used for the final escaping pass.
+const DANGEROUS_TAG_OPENER =
+  /<(?=\s*\/?\s*(?:script|style|iframe|object|embed|frame|frameset|base|link|meta|form|svg|math|template|noscript|applet)\b)/gi;
 // Event-handler attributes may follow whitespace, a slash or a quote: <svg/onload=...>
 const EVENT_HANDLER_ATTR = /[\s/"']on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
 // Executable URL schemes, allowing whitespace/control chars browsers ignore inside the scheme.
@@ -115,9 +118,10 @@ export function sanitizeHtmlForStaticRender(html: string): string {
       .replace(DANGEROUS_SINGLE_TAGS, '')
       .replace(EVENT_HANDLER_ATTR, ' ')
       .replace(DANGEROUS_URL_SCHEME, 'blocked:');
-    if (next === current) return next;
+    if (next === current) break;
     current = next;
   }
-  // Still changing after many passes: input is adversarial, so drop all markup.
-  return current.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  // Final guarantee: escape the "<" of any dangerous tag that survived. Replacing a single
+  // character cannot reassemble a new tag, unlike multi-character removals above.
+  return current.replace(DANGEROUS_TAG_OPENER, '&lt;');
 }

@@ -90,6 +90,13 @@ describe('Security hygiene guards', () => {
     expect(clean).not.toMatch(/jav\s*ascript/i);
   });
 
+  it('escapes any surviving dangerous tag opener but keeps safe markup', () => {
+    const clean = sanitizeHtmlForStaticRender('<h1>Title</h1>< script>x()< /script><p>ok</p>');
+    expect(clean).not.toMatch(/<\s*\/?\s*script/i);
+    expect(clean).toContain('<h1>Title</h1>');
+    expect(clean).toContain('<p>ok</p>');
+  });
+
   it('sanitizes ZIP entry names to prevent zip-slip paths', () => {
     const zip = packageOutputsAsZip([
       { name: '../../evil.pdf', bytes: new Uint8Array([1]), mimeType: 'application/pdf' },
