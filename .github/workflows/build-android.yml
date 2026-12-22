@@ -45,14 +45,25 @@ jobs:
         if: steps.check.outputs.exists == 'true'
         shell: bash
         run: |
-          SDK_BIN="${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDK_BIN="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$SDK_BIN" ]; then
             SDK_BIN="$(command -v sdkmanager)"
           fi
           yes | "$SDK_BIN" --licenses >/dev/null 2>&1 || true
-          "$SDK_BIN" "platforms;android-37" "platform-tools"
-          LATEST_BT=$("$SDK_BIN" --list | grep -oE 'build-tools;[0-9]+\.[0-9]+\.[0-9]+' | grep -v -- '-rc' | sort -V | tail -n 1 || true)
+          "$SDK_BIN" "platform-tools"
+          PKG_LIST=$("$SDK_BIN" --list || true)
+          PLATFORM_PKG=$(printf '%s\n' "$PKG_LIST" | grep -oE 'platforms;android-37(\.[0-9]+)?' | sort -V | tail -n 1 || true)
+          if [ -n "$PLATFORM_PKG" ]; then
+            echo "Installing $PLATFORM_PKG"
+            "$SDK_BIN" "$PLATFORM_PKG"
+          else
+            echo "android-37 package name not matched directly; available platforms:"
+            printf '%s\n' "$PKG_LIST" | grep -oE 'platforms;android-3[0-9.]*' | sort -uV || true
+          fi
+          LATEST_BT=$(printf '%s\n' "$PKG_LIST" | grep -oE 'build-tools;[0-9]+\.[0-9]+\.[0-9]+' | grep -v -- '-rc' | sort -V | tail -n 1 || true)
           if [ -n "$LATEST_BT" ]; then
+            echo "Installing $LATEST_BT"
             "$SDK_BIN" "$LATEST_BT"
           fi
 
