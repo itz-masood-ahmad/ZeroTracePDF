@@ -112,15 +112,15 @@ const DANGEROUS_URL_SCHEME =
  */
 export function sanitizeHtmlForStaticRender(html: string): string {
   let current = html;
-  for (let pass = 0; pass < 10; pass++) {
-    const next = current
+  let previous: string;
+  do {
+    previous = current;
+    current = current
       .replace(DANGEROUS_BLOCK_TAGS, '')
       .replace(DANGEROUS_SINGLE_TAGS, '')
       .replace(EVENT_HANDLER_ATTR, ' ')
       .replace(DANGEROUS_URL_SCHEME, 'blocked:');
-    if (next === current) break;
-    current = next;
-  }
+  } while (current !== previous);
   // Final guarantee: escape the "<" of any dangerous tag that survived. Replacing a single
   // character cannot reassemble a new tag, unlike multi-character removals above.
   return current.replace(DANGEROUS_TAG_OPENER, '&lt;');
