@@ -1,0 +1,30 @@
+{
+  "name": "@localpdf/pdf-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./worker": {
+      "types": "./src/workers/pdf.worker.ts",
+      "default": "./src/workers/pdf.worker.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "@neslinesli93/qpdf-wasm": "^0.3.1",
+    "comlink": "^4.4.2",
+    "fflate": "^0.8.4",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.5.438"
+  }
+}

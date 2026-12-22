@@ -1,0 +1,35 @@
+{
+  "name": "localpdf-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "workspaces": [
+    "packages/*",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "npm --workspace=@localpdf/web run dev",
+    "preview": "npm --workspace=@localpdf/web run preview",
+    "build": "npm --workspace=@localpdf/pdf-core run build && npm --workspace=@localpdf/web run build",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "npm --workspace=@localpdf/pdf-core run typecheck && npm --workspace=@localpdf/web run typecheck",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "node scripts/run-e2e.mjs",
+    "check:pages": "node scripts/check-pages-limits.mjs apps/web/dist"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^22.15.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "prettier": "^3.5.3",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^5.1.2"
+  }
+}
