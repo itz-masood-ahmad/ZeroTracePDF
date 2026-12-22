@@ -61,11 +61,6 @@ jobs:
             echo "android-37 package name not matched directly; available platforms:"
             printf '%s\n' "$PKG_LIST" | grep -oE 'platforms;android-3[0-9.]*' | sort -uV || true
           fi
-          LATEST_BT=$(printf '%s\n' "$PKG_LIST" | grep -oE 'build-tools;[0-9]+\.[0-9]+\.[0-9]+' | grep -v -- '-rc' | sort -V | tail -n 1 || true)
-          if [ -n "$LATEST_BT" ]; then
-            echo "Installing $LATEST_BT"
-            "$SDK_BIN" "$LATEST_BT"
-          fi
 
       - name: Check Android signing secrets
         id: sign
