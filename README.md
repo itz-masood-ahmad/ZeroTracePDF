@@ -134,7 +134,7 @@ npm run test:e2e
 npm run cap:sync
 ```
 
-Then build locally via Android Studio (`npm run cap:open:android`), Gradle (`cd apps/android && .\gradlew.bat assembleDebug` on Windows or `./gradlew assembleDebug` on macOS/Linux), or let GitHub Actions build `localleaf-debug-apk` automatically on pushes to `develop`.
+Then build locally via Android Studio (`npx cap open android`), Gradle (`cd apps/android && .\gradlew.bat assembleDebug` on Windows or `./gradlew assembleDebug` on macOS/Linux), or let GitHub Actions build `localleaf-debug-apk` automatically on pushes to `develop`.
 
 ---
 
