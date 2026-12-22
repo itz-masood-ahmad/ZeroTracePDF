@@ -305,8 +305,32 @@ test.describe('GitHub Pages Subpath & Zero-Network Privacy Audit', () => {
     await expect(dialog).toBeHidden();
     expect(downloadTriggered).toBe(false);
 
+    await page.evaluate(() => {
+      let callCount = 0;
+      Object.defineProperty(navigator, 'canShare', {
+        configurable: true,
+        value: () => callCount === 0,
+      });
+      Object.defineProperty(navigator, 'share', {
+        configurable: true,
+        value: async (data: ShareData) => {
+          callCount += 1;
+          if (!data.files?.length) {
+            throw new Error('Expected File payload in navigator.share');
+          }
+        },
+      });
+    });
+
     await page.getByRole('button', { name: 'Share' }).click();
-    await expect(page.getByText(/Shared|not supported by this browser/i)).toBeVisible();
+    await expect(page.getByRole('status')).toContainText(
+      'Shared "merged.pdf" cleanly without saving to Downloads.',
+    );
+
+    await page.getByRole('button', { name: 'Share' }).click();
+    await expect(page.getByRole('status')).toContainText(
+      'Direct file sharing is not supported by this browser',
+    );
     expect(externalRequests).toEqual([]);
   });
 

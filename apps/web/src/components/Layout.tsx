@@ -147,6 +147,14 @@ export function Layout({ darkMode, onToggleDark, children }: LayoutProps) {
               Issues &amp; Feedback
             </a>
             <a
+              href="https://github.com/itz-masood-ahmad/ZeroTracePDF/releases"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-slate-900 dark:hover:text-slate-200"
+            >
+              Android APK
+            </a>
+            <a
               href="https://github.com/itz-masood-ahmad/ZeroTracePDF/pulls"
               target="_blank"
               rel="noopener noreferrer"
