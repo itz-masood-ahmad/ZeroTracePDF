@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">ZeroTracePDF</string>
-    <string name="title_activity_main">ZeroTracePDF</string>
+    <string name="app_name">Zero Trace PDF</string>
+    <string name="title_activity_main">Zero Trace PDF</string>
     <string name="package_name">io.github.itzmasoodahmad.zerotracepdf</string>
     <string name="custom_url_scheme">io.github.itzmasoodahmad.zerotracepdf</string>
 </resources>
