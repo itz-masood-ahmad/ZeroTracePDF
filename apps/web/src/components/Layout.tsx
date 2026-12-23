@@ -164,7 +164,7 @@ export function Layout({ darkMode, onToggleDark, children }: LayoutProps) {
       } else {
         setUpdateResult({
           status: 'error',
-          currentVersion: appVersion ?? '0.2.0',
+          currentVersion: appVersion ?? '0.5.0',
           releaseUrl: 'https://github.com/itz-masood-ahmad/ZeroTracePDF/releases',
           message: 'Update checks run natively inside the Android app.',
         });
@@ -172,7 +172,7 @@ export function Layout({ darkMode, onToggleDark, children }: LayoutProps) {
     } catch {
       setUpdateResult({
         status: 'error',
-        currentVersion: appVersion ?? '0.2.0',
+        currentVersion: appVersion ?? '0.5.0',
         releaseUrl: 'https://github.com/itz-masood-ahmad/ZeroTracePDF/releases',
         message: 'Could not check for updates. Check your internet connection.',
       });

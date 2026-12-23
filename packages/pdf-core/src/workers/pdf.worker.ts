@@ -36,46 +36,12 @@ import type {
   WatermarkOptions,
   WorkflowStep,
 } from '../types.js';
-import { compressPdf } from '../tools/compress.js';
-import {
-  convertDocxToPdf,
-  convertHtmlToPdf,
-  convertPdfContentToDocx,
-  convertPdfContentToMarkdown,
-  convertPdfContentToXlsx,
-  convertPdfToPdfa,
-  convertPdfToPptx,
-  convertPptxToPdf,
-  convertXlsxToPdf,
-} from '../tools/conversions.js';
-import { addPageNumbers, cropPdf, rotatePdf, watermarkPdf } from '../tools/edit-basic.js';
-import {
-  addFormFieldsToPdf,
-  applyEditsToPdf,
-  applyIrreversibleRedaction,
-  fillPdfFormFields,
-  inspectPdfFormFields,
-  signPdfLocally,
-} from '../tools/edit-redact-sign-forms.js';
-import { imagesToPdf } from '../tools/images-to-pdf.js';
-import {
-  addBatesAndHeaderFooter,
-  flattenPdf,
-  imposeNupOrBooklet,
-  inspectPdfMetadata,
-  updateOrScrubMetadata,
-} from '../tools/advanced.js';
-import { embedOcrTextLayer } from '../tools/ocr.js';
-import {
-  extractPages,
-  mergePdfs,
-  organizePages,
-  removePages,
-  splitPdf,
-} from '../tools/organize.js';
-import { inspectPdfLock, protectPdf, repairPdf, unlockPdf } from '../tools/security.js';
-import { runWorkflowOnFiles } from '../tools/workflow.js';
-import { packageOutputsAsZip } from '../utils/files.js';
+import type {
+  LocalDocumentAnalysis,
+  LocalPageInput,
+  LocalSearchHit,
+  LocalSummaryOptions,
+} from '../tools/ai-local.js';
 
 export interface PdfWorkerApi {
   mergePdfs(
@@ -191,7 +157,7 @@ export interface PdfWorkerApi {
   convertPdfContentToMarkdown(
     pages: ExtractedPageContent[],
     originalFilename: string,
-  ): PdfOutputFile;
+  ): Promise<PdfOutputFile>;
   convertPdfContentToDocx(
     pages: ExtractedPageContent[],
     originalFilename: string,
@@ -257,64 +223,180 @@ export interface PdfWorkerApi {
     onProgress?: ProgressCallback,
     visualPages?: Array<{ pngBytes: Uint8Array; widthPt: number; heightPt: number }>,
   ): Promise<PdfOutputFile>;
-  packageZip(files: PdfOutputFile[], zipName?: string): PdfOutputFile;
+  summarizePagesLocally(
+    pages: LocalPageInput[],
+    options?: LocalSummaryOptions,
+  ): Promise<LocalDocumentAnalysis>;
+  searchDocumentLocally(
+    pages: LocalPageInput[],
+    query: string,
+    topK?: number,
+  ): Promise<LocalSearchHit[]>;
+  packageZip(files: PdfOutputFile[], zipName?: string): Promise<PdfOutputFile>;
 }
 
 const workerApi: PdfWorkerApi = {
-  mergePdfs: (files, options, onProgress) => mergePdfs(files, options, onProgress),
-  splitPdf: (file, options, onProgress) => splitPdf(file, options, onProgress),
-  removePages: (file, options, onProgress) => removePages(file, options, onProgress),
-  extractPages: (file, options, onProgress) => extractPages(file, options, onProgress),
-  organizePages: (file, options, onProgress) => organizePages(file, options, onProgress),
-  rotatePdf: (file, options, onProgress) => rotatePdf(file, options, onProgress),
-  cropPdf: (file, options, onProgress) => cropPdf(file, options, onProgress),
-  watermarkPdf: (file, options, onProgress) => watermarkPdf(file, options, onProgress),
-  addPageNumbers: (file, options, onProgress) => addPageNumbers(file, options, onProgress),
-  imagesToPdf: (images, options, onProgress) => imagesToPdf(images, options, onProgress),
-  inspectPdfLock: (file) => inspectPdfLock(file, qpdfWasmUrl),
-  protectPdf: (file, options, onProgress) => protectPdf(file, options, onProgress, qpdfWasmUrl),
-  unlockPdf: (file, options, onProgress) => unlockPdf(file, options, onProgress, qpdfWasmUrl),
-  repairPdf: (file, options, onProgress) => repairPdf(file, options, onProgress, qpdfWasmUrl),
-  compressPdf: (file, options, onProgress, rasterizedPages) =>
-    compressPdf(file, options, onProgress, qpdfWasmUrl, rasterizedPages),
-  applyEditsToPdf: (file, annotations, onProgress) =>
-    applyEditsToPdf(file, annotations, onProgress),
-  applyIrreversibleRedaction: (file, flattenedPages, regions, onProgress) => {
+  mergePdfs: async (files, options, onProgress) => {
+    const { mergePdfs } = await import('../tools/organize.js');
+    return mergePdfs(files, options, onProgress);
+  },
+  splitPdf: async (file, options, onProgress) => {
+    const { splitPdf } = await import('../tools/organize.js');
+    return splitPdf(file, options, onProgress);
+  },
+  removePages: async (file, options, onProgress) => {
+    const { removePages } = await import('../tools/organize.js');
+    return removePages(file, options, onProgress);
+  },
+  extractPages: async (file, options, onProgress) => {
+    const { extractPages } = await import('../tools/organize.js');
+    return extractPages(file, options, onProgress);
+  },
+  organizePages: async (file, options, onProgress) => {
+    const { organizePages } = await import('../tools/organize.js');
+    return organizePages(file, options, onProgress);
+  },
+  rotatePdf: async (file, options, onProgress) => {
+    const { rotatePdf } = await import('../tools/edit-basic.js');
+    return rotatePdf(file, options, onProgress);
+  },
+  cropPdf: async (file, options, onProgress) => {
+    const { cropPdf } = await import('../tools/edit-basic.js');
+    return cropPdf(file, options, onProgress);
+  },
+  watermarkPdf: async (file, options, onProgress) => {
+    const { watermarkPdf } = await import('../tools/edit-basic.js');
+    return watermarkPdf(file, options, onProgress);
+  },
+  addPageNumbers: async (file, options, onProgress) => {
+    const { addPageNumbers } = await import('../tools/edit-basic.js');
+    return addPageNumbers(file, options, onProgress);
+  },
+  imagesToPdf: async (images, options, onProgress) => {
+    const { imagesToPdf } = await import('../tools/images-to-pdf.js');
+    return imagesToPdf(images, options, onProgress);
+  },
+  inspectPdfLock: async (file) => {
+    const { inspectPdfLock } = await import('../tools/security.js');
+    return inspectPdfLock(file, qpdfWasmUrl);
+  },
+  protectPdf: async (file, options, onProgress) => {
+    const { protectPdf } = await import('../tools/security.js');
+    return protectPdf(file, options, onProgress, qpdfWasmUrl);
+  },
+  unlockPdf: async (file, options, onProgress) => {
+    const { unlockPdf } = await import('../tools/security.js');
+    return unlockPdf(file, options, onProgress, qpdfWasmUrl);
+  },
+  repairPdf: async (file, options, onProgress) => {
+    const { repairPdf } = await import('../tools/security.js');
+    return repairPdf(file, options, onProgress, qpdfWasmUrl);
+  },
+  compressPdf: async (file, options, onProgress, rasterizedPages) => {
+    const { compressPdf } = await import('../tools/compress.js');
+    return compressPdf(file, options, onProgress, qpdfWasmUrl, rasterizedPages);
+  },
+  applyEditsToPdf: async (file, annotations, onProgress) => {
+    const { applyEditsToPdf } = await import('../tools/edit-redact-sign-forms.js');
+    return applyEditsToPdf(file, annotations, onProgress);
+  },
+  applyIrreversibleRedaction: async (file, flattenedPages, regions, onProgress) => {
+    const { applyIrreversibleRedaction } = await import('../tools/edit-redact-sign-forms.js');
     const map = new Map(flattenedPages.map((p) => [p.pageIndex, p]));
     return applyIrreversibleRedaction(file, map, regions, onProgress);
   },
-  signPdfLocally: (file, options, onProgress) => signPdfLocally(file, options, onProgress),
-  inspectPdfFormFields: (file) => inspectPdfFormFields(file),
-  fillPdfFormFields: (file, values, flatten, onProgress) =>
-    fillPdfFormFields(file, values, flatten, onProgress),
-  addFormFieldsToPdf: (file, specs, onProgress) => addFormFieldsToPdf(file, specs, onProgress),
-  embedOcrTextLayer: (file, ocrPages, onProgress) => embedOcrTextLayer(file, ocrPages, onProgress),
-  convertPdfContentToMarkdown: (pages, originalFilename) =>
-    convertPdfContentToMarkdown(pages, originalFilename),
-  convertPdfContentToDocx: (pages, originalFilename, onProgress) =>
-    convertPdfContentToDocx(pages, originalFilename, onProgress),
-  convertPdfContentToXlsx: (pages, originalFilename, onProgress) =>
-    convertPdfContentToXlsx(pages, originalFilename, onProgress),
-  convertPdfToPptx: (slides, mode, originalFilename, onProgress) =>
-    convertPdfToPptx(slides, mode, originalFilename, onProgress),
-  convertDocxToPdf: (file, options, onProgress) => convertDocxToPdf(file, options, onProgress),
-  convertXlsxToPdf: (file, options, onProgress) => convertXlsxToPdf(file, options, onProgress),
-  convertPptxToPdf: (file, onProgress) => convertPptxToPdf(file, onProgress),
-  convertHtmlToPdf: (htmlContent, filename, options, onProgress) =>
-    convertHtmlToPdf(htmlContent, filename, options, onProgress),
-  convertPdfToPdfa: (file, options, onProgress) =>
-    convertPdfToPdfa(file, options, onProgress, qpdfWasmUrl),
-  runWorkflowOnFiles: (files, steps, onProgress) =>
-    runWorkflowOnFiles(files, steps, onProgress, qpdfWasmUrl),
-  inspectPdfMetadata: (file) => inspectPdfMetadata(file),
-  updateOrScrubMetadata: (file, options, onProgress) =>
-    updateOrScrubMetadata(file, options, onProgress, qpdfWasmUrl),
-  addBatesAndHeaderFooter: (file, options, onProgress) =>
-    addBatesAndHeaderFooter(file, options, onProgress),
-  imposeNupOrBooklet: (file, options, onProgress) => imposeNupOrBooklet(file, options, onProgress),
-  flattenPdf: (file, options, onProgress, visualPages) =>
-    flattenPdf(file, options, onProgress, visualPages),
-  packageZip: (files, zipName) => packageOutputsAsZip(files, zipName),
+  signPdfLocally: async (file, options, onProgress) => {
+    const { signPdfLocally } = await import('../tools/edit-redact-sign-forms.js');
+    return signPdfLocally(file, options, onProgress);
+  },
+  inspectPdfFormFields: async (file) => {
+    const { inspectPdfFormFields } = await import('../tools/edit-redact-sign-forms.js');
+    return inspectPdfFormFields(file);
+  },
+  fillPdfFormFields: async (file, values, flatten, onProgress) => {
+    const { fillPdfFormFields } = await import('../tools/edit-redact-sign-forms.js');
+    return fillPdfFormFields(file, values, flatten, onProgress);
+  },
+  addFormFieldsToPdf: async (file, specs, onProgress) => {
+    const { addFormFieldsToPdf } = await import('../tools/edit-redact-sign-forms.js');
+    return addFormFieldsToPdf(file, specs, onProgress);
+  },
+  embedOcrTextLayer: async (file, ocrPages, onProgress) => {
+    const { embedOcrTextLayer } = await import('../tools/ocr.js');
+    return embedOcrTextLayer(file, ocrPages, onProgress);
+  },
+  convertPdfContentToMarkdown: async (pages, originalFilename) => {
+    const { convertPdfContentToMarkdown } = await import('../tools/conversions.js');
+    return convertPdfContentToMarkdown(pages, originalFilename);
+  },
+  convertPdfContentToDocx: async (pages, originalFilename, onProgress) => {
+    const { convertPdfContentToDocx } = await import('../tools/conversions.js');
+    return convertPdfContentToDocx(pages, originalFilename, onProgress);
+  },
+  convertPdfContentToXlsx: async (pages, originalFilename, onProgress) => {
+    const { convertPdfContentToXlsx } = await import('../tools/conversions.js');
+    return convertPdfContentToXlsx(pages, originalFilename, onProgress);
+  },
+  convertPdfToPptx: async (slides, mode, originalFilename, onProgress) => {
+    const { convertPdfToPptx } = await import('../tools/conversions.js');
+    return convertPdfToPptx(slides, mode, originalFilename, onProgress);
+  },
+  convertDocxToPdf: async (file, options, onProgress) => {
+    const { convertDocxToPdf } = await import('../tools/conversions.js');
+    return convertDocxToPdf(file, options, onProgress);
+  },
+  convertXlsxToPdf: async (file, options, onProgress) => {
+    const { convertXlsxToPdf } = await import('../tools/conversions.js');
+    return convertXlsxToPdf(file, options, onProgress);
+  },
+  convertPptxToPdf: async (file, onProgress) => {
+    const { convertPptxToPdf } = await import('../tools/conversions.js');
+    return convertPptxToPdf(file, onProgress);
+  },
+  convertHtmlToPdf: async (htmlContent, filename, options, onProgress) => {
+    const { convertHtmlToPdf } = await import('../tools/conversions.js');
+    return convertHtmlToPdf(htmlContent, filename, options, onProgress);
+  },
+  convertPdfToPdfa: async (file, options, onProgress) => {
+    const { convertPdfToPdfa } = await import('../tools/conversions.js');
+    return convertPdfToPdfa(file, options, onProgress, qpdfWasmUrl);
+  },
+  runWorkflowOnFiles: async (files, steps, onProgress) => {
+    const { runWorkflowOnFiles } = await import('../tools/workflow.js');
+    return runWorkflowOnFiles(files, steps, onProgress, qpdfWasmUrl);
+  },
+  inspectPdfMetadata: async (file) => {
+    const { inspectPdfMetadata } = await import('../tools/advanced.js');
+    return inspectPdfMetadata(file);
+  },
+  updateOrScrubMetadata: async (file, options, onProgress) => {
+    const { updateOrScrubMetadata } = await import('../tools/advanced.js');
+    return updateOrScrubMetadata(file, options, onProgress, qpdfWasmUrl);
+  },
+  addBatesAndHeaderFooter: async (file, options, onProgress) => {
+    const { addBatesAndHeaderFooter } = await import('../tools/advanced.js');
+    return addBatesAndHeaderFooter(file, options, onProgress);
+  },
+  imposeNupOrBooklet: async (file, options, onProgress) => {
+    const { imposeNupOrBooklet } = await import('../tools/advanced.js');
+    return imposeNupOrBooklet(file, options, onProgress);
+  },
+  flattenPdf: async (file, options, onProgress, visualPages) => {
+    const { flattenPdf } = await import('../tools/advanced.js');
+    return flattenPdf(file, options, onProgress, visualPages);
+  },
+  summarizePagesLocally: async (pages, options) => {
+    const { summarizePagesLocally } = await import('../tools/ai-local.js');
+    return summarizePagesLocally(pages, options);
+  },
+  searchDocumentLocally: async (pages, query, topK) => {
+    const { searchDocumentLocally } = await import('../tools/ai-local.js');
+    return searchDocumentLocally(pages, query, topK);
+  },
+  packageZip: async (files, zipName) => {
+    const { packageOutputsAsZip } = await import('../utils/files.js');
+    return packageOutputsAsZip(files, zipName);
+  },
 };
 
 Comlink.expose(workerApi);

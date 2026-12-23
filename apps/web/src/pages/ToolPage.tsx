@@ -1,58 +1,171 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Cpu, ShieldCheck, Smartphone } from 'lucide-react';
 import {
   CATEGORY_LABELS,
   getToolBySlug,
-  type PdfOutputFile,
   type ToolDefinition,
-} from '@zerotracepdf/pdf-core';
+} from '@zerotracepdf/pdf-core/catalog';
+import type { PdfOutputFile } from '@zerotracepdf/pdf-core';
 import { FileDropzone } from '../components/FileDropzone.js';
 import { ResultPanel } from '../components/ResultPanel.js';
-import {
-  CropPdfPanel,
-  ImagesToPdfPanel,
-  PageNumbersPanel,
-  PdfToImagesPanel,
-  RotatePdfPanel,
-  WatermarkPdfPanel,
-} from '../components/tools/EditAndConvertToolPanels.js';
-import {
-  BatesNumberingPanel,
-  FlattenPdfPanel,
-  MetadataScrubPanel,
-  NupBookletPanel,
-} from '../components/tools/AdvancedToolsPanels.js';
-import {
-  MergePdfPanel,
-  OrganizePdfPanel,
-  PageSelectionToolPanel,
-  SplitPdfPanel,
-} from '../components/tools/OrganizeToolPanels.js';
-import { CompressPdfPanel, OcrPdfPanel } from '../components/tools/OptimizeToolsPanels.js';
-import {
-  ComparePdfPanel,
-  EditPdfPanel,
-  PdfFormsPanel,
-  RedactPdfPanel,
-  SignPdfPanel,
-} from '../components/tools/InteractiveEditorPanels.js';
-import {
-  AiToolsPanel,
-  HtmlToPdfPanel,
-  OfficeToPdfPanel,
-  PdfToOfficeAndMdPanel,
-  PdfToPdfaPanel,
-  ScanToPdfPanel,
-} from '../components/tools/Phase3ToolsPanels.js';
-import {
-  ProtectPdfPanel,
-  RepairPdfPanel,
-  UnlockPdfPanel,
-} from '../components/tools/SecurityToolPanels.js';
-import { WorkflowToolPanel } from '../components/tools/WorkflowToolPanel.js';
 import { runPdfWorkerTask, triggerLocalDownload } from '../lib/pdf-client.js';
 import { getCategoryBadgeClass, ToolIcon } from '../lib/tool-icons.js';
+
+const MergePdfPanel = lazy(() =>
+  import('../components/tools/OrganizeToolPanels.js').then((m) => ({ default: m.MergePdfPanel })),
+);
+const SplitPdfPanel = lazy(() =>
+  import('../components/tools/OrganizeToolPanels.js').then((m) => ({ default: m.SplitPdfPanel })),
+);
+const OrganizePdfPanel = lazy(() =>
+  import('../components/tools/OrganizeToolPanels.js').then((m) => ({
+    default: m.OrganizePdfPanel,
+  })),
+);
+const PageSelectionToolPanel = lazy(() =>
+  import('../components/tools/OrganizeToolPanels.js').then((m) => ({
+    default: m.PageSelectionToolPanel,
+  })),
+);
+
+const ProtectPdfPanel = lazy(() =>
+  import('../components/tools/SecurityToolPanels.js').then((m) => ({
+    default: m.ProtectPdfPanel,
+  })),
+);
+const UnlockPdfPanel = lazy(() =>
+  import('../components/tools/SecurityToolPanels.js').then((m) => ({ default: m.UnlockPdfPanel })),
+);
+const RepairPdfPanel = lazy(() =>
+  import('../components/tools/SecurityToolPanels.js').then((m) => ({ default: m.RepairPdfPanel })),
+);
+
+const RotatePdfPanel = lazy(() =>
+  import('../components/tools/EditAndConvertToolPanels.js').then((m) => ({
+    default: m.RotatePdfPanel,
+  })),
+);
+const CropPdfPanel = lazy(() =>
+  import('../components/tools/EditAndConvertToolPanels.js').then((m) => ({
+    default: m.CropPdfPanel,
+  })),
+);
+const WatermarkPdfPanel = lazy(() =>
+  import('../components/tools/EditAndConvertToolPanels.js').then((m) => ({
+    default: m.WatermarkPdfPanel,
+  })),
+);
+const PageNumbersPanel = lazy(() =>
+  import('../components/tools/EditAndConvertToolPanels.js').then((m) => ({
+    default: m.PageNumbersPanel,
+  })),
+);
+const ImagesToPdfPanel = lazy(() =>
+  import('../components/tools/EditAndConvertToolPanels.js').then((m) => ({
+    default: m.ImagesToPdfPanel,
+  })),
+);
+const PdfToImagesPanel = lazy(() =>
+  import('../components/tools/EditAndConvertToolPanels.js').then((m) => ({
+    default: m.PdfToImagesPanel,
+  })),
+);
+
+const BatesNumberingPanel = lazy(() =>
+  import('../components/tools/AdvancedToolsPanels.js').then((m) => ({
+    default: m.BatesNumberingPanel,
+  })),
+);
+const FlattenPdfPanel = lazy(() =>
+  import('../components/tools/AdvancedToolsPanels.js').then((m) => ({
+    default: m.FlattenPdfPanel,
+  })),
+);
+const MetadataScrubPanel = lazy(() =>
+  import('../components/tools/AdvancedToolsPanels.js').then((m) => ({
+    default: m.MetadataScrubPanel,
+  })),
+);
+const NupBookletPanel = lazy(() =>
+  import('../components/tools/AdvancedToolsPanels.js').then((m) => ({
+    default: m.NupBookletPanel,
+  })),
+);
+
+const CompressPdfPanel = lazy(() =>
+  import('../components/tools/OptimizeToolsPanels.js').then((m) => ({
+    default: m.CompressPdfPanel,
+  })),
+);
+const OcrPdfPanel = lazy(() =>
+  import('../components/tools/OptimizeToolsPanels.js').then((m) => ({ default: m.OcrPdfPanel })),
+);
+
+const EditPdfPanel = lazy(() =>
+  import('../components/tools/InteractiveEditorPanels.js').then((m) => ({
+    default: m.EditPdfPanel,
+  })),
+);
+const RedactPdfPanel = lazy(() =>
+  import('../components/tools/InteractiveEditorPanels.js').then((m) => ({
+    default: m.RedactPdfPanel,
+  })),
+);
+const SignPdfPanel = lazy(() =>
+  import('../components/tools/InteractiveEditorPanels.js').then((m) => ({
+    default: m.SignPdfPanel,
+  })),
+);
+const PdfFormsPanel = lazy(() =>
+  import('../components/tools/InteractiveEditorPanels.js').then((m) => ({
+    default: m.PdfFormsPanel,
+  })),
+);
+const ComparePdfPanel = lazy(() =>
+  import('../components/tools/InteractiveEditorPanels.js').then((m) => ({
+    default: m.ComparePdfPanel,
+  })),
+);
+
+const OfficeToPdfPanel = lazy(() =>
+  import('../components/tools/Phase3ToolsPanels.js').then((m) => ({
+    default: m.OfficeToPdfPanel,
+  })),
+);
+const HtmlToPdfPanel = lazy(() =>
+  import('../components/tools/Phase3ToolsPanels.js').then((m) => ({ default: m.HtmlToPdfPanel })),
+);
+const PdfToOfficeAndMdPanel = lazy(() =>
+  import('../components/tools/Phase3ToolsPanels.js').then((m) => ({
+    default: m.PdfToOfficeAndMdPanel,
+  })),
+);
+const PdfToPdfaPanel = lazy(() =>
+  import('../components/tools/Phase3ToolsPanels.js').then((m) => ({ default: m.PdfToPdfaPanel })),
+);
+const ScanToPdfPanel = lazy(() =>
+  import('../components/tools/Phase3ToolsPanels.js').then((m) => ({ default: m.ScanToPdfPanel })),
+);
+
+const AiToolsPanel = lazy(() =>
+  import('../components/tools/AiToolsPanel.js').then((m) => ({ default: m.AiToolsPanel })),
+);
+const WorkflowToolPanel = lazy(() =>
+  import('../components/tools/WorkflowToolPanel.js').then((m) => ({
+    default: m.WorkflowToolPanel,
+  })),
+);
+
+function ToolPanelFallback() {
+  return (
+    <div
+      className="h-36 animate-pulse rounded-2xl border border-slate-200 bg-white/70 dark:border-slate-800 dark:bg-slate-900/60"
+      aria-busy="true"
+      aria-label="Loading tool"
+    />
+  );
+}
 
 export function ToolPage() {
   const { slug = '' } = useParams();
@@ -144,48 +257,56 @@ function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
           multiple={tool.multipleFiles}
         />
 
-        {tool.id === 'merge-pdf' && <MergePdfPanel {...panelProps} />}
-        {tool.id === 'split-pdf' && <SplitPdfPanel {...panelProps} />}
-        {tool.id === 'split-by-size' && <SplitPdfPanel defaultMode="by-size" {...panelProps} />}
-        {tool.id === 'nup-booklet-pdf' && <NupBookletPanel {...panelProps} />}
-        {tool.id === 'bates-pdf' && <BatesNumberingPanel {...panelProps} />}
-        {tool.id === 'metadata-pdf' && (
-          <MetadataScrubPanel key={`meta-${fileListKey}`} {...panelProps} />
-        )}
-        {tool.id === 'flatten-pdf' && <FlattenPdfPanel {...panelProps} />}
-        {tool.id === 'remove-pages' && (
-          <PageSelectionToolPanel key={`rem-${fileListKey}`} mode="remove" {...panelProps} />
-        )}
-        {tool.id === 'extract-pages' && (
-          <PageSelectionToolPanel key={`ext-${fileListKey}`} mode="extract" {...panelProps} />
-        )}
-        {tool.id === 'organize-pdf' && (
-          <OrganizePdfPanel key={`org-${fileListKey}`} {...panelProps} />
-        )}
-        {tool.id === 'scan-to-pdf' && <ScanToPdfPanel {...panelProps} />}
-        {tool.id === 'protect-pdf' && <ProtectPdfPanel {...panelProps} />}
-        {tool.id === 'unlock-pdf' && <UnlockPdfPanel key={`unl-${fileListKey}`} {...panelProps} />}
-        {tool.id === 'compress-pdf' && <CompressPdfPanel {...panelProps} />}
-        {tool.id === 'repair-pdf' && <RepairPdfPanel {...panelProps} />}
-        {tool.id === 'ocr-pdf' && <OcrPdfPanel {...panelProps} />}
-        {tool.id === 'rotate-pdf' && <RotatePdfPanel {...panelProps} />}
-        {tool.id === 'crop-pdf' && <CropPdfPanel {...panelProps} />}
-        {tool.id === 'watermark-pdf' && <WatermarkPdfPanel {...panelProps} />}
-        {tool.id === 'page-numbers' && <PageNumbersPanel {...panelProps} />}
-        {tool.id === 'images-to-pdf' && <ImagesToPdfPanel {...panelProps} />}
-        {tool.id === 'office-to-pdf' && <OfficeToPdfPanel {...panelProps} />}
-        {tool.id === 'html-to-pdf' && <HtmlToPdfPanel {...panelProps} />}
-        {tool.id === 'pdf-to-images' && <PdfToImagesPanel {...panelProps} />}
-        {tool.id === 'pdf-to-office' && <PdfToOfficeAndMdPanel mode="office" {...panelProps} />}
-        {tool.id === 'pdf-to-markdown' && <PdfToOfficeAndMdPanel mode="markdown" {...panelProps} />}
-        {tool.id === 'edit-pdf' && <EditPdfPanel key={`edt-${fileListKey}`} {...panelProps} />}
-        {tool.id === 'redact-pdf' && <RedactPdfPanel key={`red-${fileListKey}`} {...panelProps} />}
-        {tool.id === 'sign-pdf' && <SignPdfPanel key={`sgn-${fileListKey}`} {...panelProps} />}
-        {tool.id === 'pdf-forms' && <PdfFormsPanel key={`frm-${fileListKey}`} {...panelProps} />}
-        {tool.id === 'compare-pdf' && <ComparePdfPanel {...panelProps} />}
-        {tool.id === 'pdf-to-pdfa' && <PdfToPdfaPanel {...panelProps} />}
-        {tool.id === 'workflows' && <WorkflowToolPanel {...panelProps} />}
-        {tool.id === 'ai-tools' && <AiToolsPanel {...panelProps} />}
+        <Suspense fallback={<ToolPanelFallback />}>
+          {tool.id === 'merge-pdf' && <MergePdfPanel {...panelProps} />}
+          {tool.id === 'split-pdf' && <SplitPdfPanel {...panelProps} />}
+          {tool.id === 'split-by-size' && <SplitPdfPanel defaultMode="by-size" {...panelProps} />}
+          {tool.id === 'nup-booklet-pdf' && <NupBookletPanel {...panelProps} />}
+          {tool.id === 'bates-pdf' && <BatesNumberingPanel {...panelProps} />}
+          {tool.id === 'metadata-pdf' && (
+            <MetadataScrubPanel key={`meta-${fileListKey}`} {...panelProps} />
+          )}
+          {tool.id === 'flatten-pdf' && <FlattenPdfPanel {...panelProps} />}
+          {tool.id === 'remove-pages' && (
+            <PageSelectionToolPanel key={`rem-${fileListKey}`} mode="remove" {...panelProps} />
+          )}
+          {tool.id === 'extract-pages' && (
+            <PageSelectionToolPanel key={`ext-${fileListKey}`} mode="extract" {...panelProps} />
+          )}
+          {tool.id === 'organize-pdf' && (
+            <OrganizePdfPanel key={`org-${fileListKey}`} {...panelProps} />
+          )}
+          {tool.id === 'scan-to-pdf' && <ScanToPdfPanel {...panelProps} />}
+          {tool.id === 'protect-pdf' && <ProtectPdfPanel {...panelProps} />}
+          {tool.id === 'unlock-pdf' && (
+            <UnlockPdfPanel key={`unl-${fileListKey}`} {...panelProps} />
+          )}
+          {tool.id === 'compress-pdf' && <CompressPdfPanel {...panelProps} />}
+          {tool.id === 'repair-pdf' && <RepairPdfPanel {...panelProps} />}
+          {tool.id === 'ocr-pdf' && <OcrPdfPanel {...panelProps} />}
+          {tool.id === 'rotate-pdf' && <RotatePdfPanel {...panelProps} />}
+          {tool.id === 'crop-pdf' && <CropPdfPanel {...panelProps} />}
+          {tool.id === 'watermark-pdf' && <WatermarkPdfPanel {...panelProps} />}
+          {tool.id === 'page-numbers' && <PageNumbersPanel {...panelProps} />}
+          {tool.id === 'images-to-pdf' && <ImagesToPdfPanel {...panelProps} />}
+          {tool.id === 'office-to-pdf' && <OfficeToPdfPanel {...panelProps} />}
+          {tool.id === 'html-to-pdf' && <HtmlToPdfPanel {...panelProps} />}
+          {tool.id === 'pdf-to-images' && <PdfToImagesPanel {...panelProps} />}
+          {tool.id === 'pdf-to-office' && <PdfToOfficeAndMdPanel mode="office" {...panelProps} />}
+          {tool.id === 'pdf-to-markdown' && (
+            <PdfToOfficeAndMdPanel mode="markdown" {...panelProps} />
+          )}
+          {tool.id === 'edit-pdf' && <EditPdfPanel key={`edt-${fileListKey}`} {...panelProps} />}
+          {tool.id === 'redact-pdf' && (
+            <RedactPdfPanel key={`red-${fileListKey}`} {...panelProps} />
+          )}
+          {tool.id === 'sign-pdf' && <SignPdfPanel key={`sgn-${fileListKey}`} {...panelProps} />}
+          {tool.id === 'pdf-forms' && <PdfFormsPanel key={`frm-${fileListKey}`} {...panelProps} />}
+          {tool.id === 'compare-pdf' && <ComparePdfPanel {...panelProps} />}
+          {tool.id === 'pdf-to-pdfa' && <PdfToPdfaPanel {...panelProps} />}
+          {tool.id === 'workflows' && <WorkflowToolPanel {...panelProps} />}
+          {tool.id === 'ai-tools' && <AiToolsPanel {...panelProps} />}
+        </Suspense>
 
         <ResultPanel
           outputs={outputs}

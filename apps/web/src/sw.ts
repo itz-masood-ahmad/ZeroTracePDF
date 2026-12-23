@@ -7,6 +7,7 @@ interface ManifestEntry {
 
 interface SwGlobalScope {
   __WB_MANIFEST: Array<ManifestEntry | string>;
+  location: { origin: string };
   skipWaiting(): Promise<void>;
   clients: { claim(): Promise<void> };
   addEventListener(
@@ -27,6 +28,7 @@ interface FetchEventLike {
 
 declare const self: SwGlobalScope;
 
+const RUNTIME_CACHE = 'zerotracepdf-runtime-v1';
 const precacheController = new PrecacheController();
 
 cleanupOutdatedCaches();
@@ -42,9 +44,18 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    precacheController
-      .activate(event as unknown as Parameters<PrecacheController['activate']>[0])
-      .then(() => self.clients.claim()),
+    (async () => {
+      await precacheController.activate(
+        event as unknown as Parameters<PrecacheController['activate']>[0],
+      );
+      const keys = await caches.keys();
+      await Promise.all(
+        keys
+          .filter((key) => key.startsWith('zerotracepdf-runtime-') && key !== RUNTIME_CACHE)
+          .map((key) => caches.delete(key)),
+      );
+      await self.clients.claim();
+    })(),
   );
 });
 
@@ -62,17 +73,44 @@ function withCrossOriginIsolationHeaders(response: Response): Response {
   });
 }
 
+function isCacheableRuntimeAsset(url: URL): boolean {
+  if (url.origin !== self.location.origin) return false;
+  return (
+    url.pathname.includes('/assets/') ||
+    url.pathname.includes('/tesseract/') ||
+    /\.(?:js|mjs|css|wasm|gz|svg|png)$/i.test(url.pathname)
+  );
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.cache === 'only-if-cached' && req.mode !== 'same-origin') return;
   if (req.method !== 'GET') return;
 
+  const url = new URL(req.url);
+  // Leave external requests (e.g., opt-in model downloads managed separately) untouched.
+  if (url.origin !== self.location.origin) return;
+
   event.respondWith(
     (async () => {
-      const cached = await precacheController.matchPrecache(req);
-      if (cached) {
-        return withCrossOriginIsolationHeaders(cached);
+      const precached = await precacheController.matchPrecache(req);
+      if (precached) {
+        return withCrossOriginIsolationHeaders(precached);
       }
+
+      if (isCacheableRuntimeAsset(url)) {
+        const runtimeCache = await caches.open(RUNTIME_CACHE);
+        const runtimeHit = await runtimeCache.match(req);
+        if (runtimeHit) {
+          return withCrossOriginIsolationHeaders(runtimeHit);
+        }
+        const networkResp = await fetch(req);
+        if (networkResp.ok) {
+          await runtimeCache.put(req, networkResp.clone());
+        }
+        return withCrossOriginIsolationHeaders(networkResp);
+      }
+
       const networkResp = await fetch(req);
       return withCrossOriginIsolationHeaders(networkResp);
     })(),

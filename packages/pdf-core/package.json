@@ -1,6 +1,6 @@
 {
   "name": "@zerotracepdf/pdf-core",
-  "version": "0.2.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -10,6 +10,10 @@
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
+    },
+    "./catalog": {
+      "types": "./src/catalog-entry.ts",
+      "default": "./src/catalog-entry.ts"
     },
     "./worker": {
       "types": "./src/workers/pdf.worker.ts",
