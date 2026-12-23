@@ -145,6 +145,60 @@ export async function getLocalModelStatus(): Promise<LocalModelStatus> {
   };
 }
 
+function configureTransformersRuntime(transformers: {
+  env: {
+    allowLocalModels: boolean;
+    useBrowserCache: boolean;
+    useWasmCache?: boolean;
+    backends: {
+      onnx?: {
+        wasm?: { wasmPaths?: string | { mjs?: string; wasm?: string }; proxy?: boolean };
+      };
+    };
+  };
+}): void {
+  transformers.env.allowLocalModels = false;
+  transformers.env.useBrowserCache = true;
+  // Load self-hosted ONNX runtime factory directly from 'self' (no jsDelivr CDN, no blob: script import).
+  transformers.env.useWasmCache = false;
+  const ortBase = new URL('./ort/', document.baseURI).href;
+  const onnx = transformers.env.backends.onnx;
+  if (onnx?.wasm) {
+    onnx.wasm.wasmPaths = {
+      mjs: `${ortBase}ort-wasm-simd-threaded.asyncify.mjs`,
+      wasm: `${ortBase}ort-wasm-simd-threaded.asyncify.wasm`,
+    };
+    onnx.wasm.proxy = false;
+  }
+}
+
+async function createSummarizationPipelineWithFallback(
+  preferredDevice: 'webgpu' | 'wasm',
+  progressCallback?: (info: { status?: string; progress?: number; file?: string }) => void,
+) {
+  const transformers = await import('@huggingface/transformers');
+  configureTransformersRuntime(
+    transformers as unknown as Parameters<typeof configureTransformersRuntime>[0],
+  );
+
+  try {
+    return await transformers.pipeline('summarization', LOCAL_MODEL_ID, {
+      dtype: 'q8',
+      device: preferredDevice,
+      ...(progressCallback ? { progress_callback: progressCallback } : {}),
+    });
+  } catch (err) {
+    if (preferredDevice !== 'wasm') {
+      return await transformers.pipeline('summarization', LOCAL_MODEL_ID, {
+        dtype: 'q8',
+        device: 'wasm',
+        ...(progressCallback ? { progress_callback: progressCallback } : {}),
+      });
+    }
+    throw err;
+  }
+}
+
 /**
  * Explicitly downloads and caches the optional quantized model pack on user request only.
  */
@@ -167,24 +221,16 @@ export async function downloadLocalModel(
   }
 
   onProgress({ status: 'Loading local model runtime...', progress: 5 });
-  const transformers = await import('@huggingface/transformers');
+  const caps = await detectDeviceCapabilities();
   if (signal?.aborted) throw new Error('Download cancelled.');
 
-  transformers.env.allowLocalModels = false;
-  transformers.env.useBrowserCache = true;
-
-  const caps = await detectDeviceCapabilities();
-  const pipe = (await transformers.pipeline('summarization', LOCAL_MODEL_ID, {
-    dtype: 'q8',
-    device: caps.recommendedBackend,
-    progress_callback: (info: { status?: string; progress?: number; file?: string }) => {
-      if (signal?.aborted) return;
-      onProgress({
-        status: info.status ?? 'Downloading weights...',
-        progress: typeof info.progress === 'number' ? Math.round(info.progress) : 25,
-        file: info.file,
-      });
-    },
+  const pipe = (await createSummarizationPipelineWithFallback(caps.recommendedBackend, (info) => {
+    if (signal?.aborted) return;
+    onProgress({
+      status: info.status ?? 'Downloading weights...',
+      progress: typeof info.progress === 'number' ? Math.round(info.progress) : 25,
+      file: info.file,
+    });
   })) as unknown as DisposablePipeline;
 
   await pipe.dispose?.();
@@ -248,17 +294,12 @@ export async function runLocalModelSummary(
   if (signal?.aborted) throw new Error('Cancelled.');
 
   onProgress({ status: 'Loading cached local model...', progress: 10 });
-  const transformers = await import('@huggingface/transformers');
+  const caps = await detectDeviceCapabilities();
   if (signal?.aborted) throw new Error('Cancelled.');
 
-  transformers.env.allowLocalModels = false;
-  transformers.env.useBrowserCache = true;
-  const caps = await detectDeviceCapabilities();
-
-  const pipe = (await transformers.pipeline('summarization', LOCAL_MODEL_ID, {
-    dtype: 'q8',
-    device: caps.recommendedBackend,
-  })) as unknown as SummarizerPipelineFn & DisposablePipeline;
+  const pipe = (await createSummarizationPipelineWithFallback(
+    caps.recommendedBackend,
+  )) as unknown as SummarizerPipelineFn & DisposablePipeline;
 
   try {
     const lengthBounds =
