@@ -19,8 +19,8 @@
                     android:startX="36"
                     android:startY="75"
                     android:type="linear">
-                    <item android:color="#38BDF8" android:offset="0.0" />
-                    <item android:color="#60A5FA" android:offset="1.0" />
+                    <item android:color="#FB7185" android:offset="0.0" />
+                    <item android:color="#E11D48" android:offset="1.0" />
                 </gradient>
             </aapt:attr>
         </path>
