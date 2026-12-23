@@ -8,6 +8,7 @@ dist/
 dist-ssr/
 apps/web/public/coi-serviceworker.js
 apps/web/public/tesseract/
+apps/web/public/ort/
 *.local
 .vite/
 coverage/

@@ -52,11 +52,17 @@ interface BuiltInSummarizerInstance {
 }
 
 interface BuiltInSummarizerApi {
-  availability?: (opts?: { type?: string; length?: string; format?: string }) => Promise<string>;
+  availability?: (opts?: {
+    type?: string;
+    length?: string;
+    format?: string;
+    outputLanguage?: string;
+  }) => Promise<string>;
   create(opts?: {
     type?: string;
     length?: string;
     format?: string;
+    outputLanguage?: string;
   }): Promise<BuiltInSummarizerInstance>;
 }
 
@@ -178,7 +184,11 @@ export function AiToolsPanel({ files }: ToolPanelProps) {
   useEffect(() => {
     const maybeWin = window as unknown as { Summarizer?: BuiltInSummarizerApi };
     if (maybeWin.Summarizer?.availability) {
-      void maybeWin.Summarizer.availability({ type: 'key-points', format: 'markdown' })
+      void maybeWin.Summarizer.availability({
+        type: 'key-points',
+        format: 'markdown',
+        outputLanguage: 'en',
+      })
         .then((res) => setBuiltInAvailability(res))
         .catch(() => setBuiltInAvailability('available'));
     }
@@ -286,6 +296,7 @@ export function AiToolsPanel({ files }: ToolPanelProps) {
             type: apiType,
             length: lengthPreset,
             format: 'markdown',
+            outputLanguage: 'en',
           });
           try {
             const chunks = chunkTextForSummarizer(fullText, 9000);
