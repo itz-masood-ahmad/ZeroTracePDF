@@ -5,6 +5,7 @@ import android.content.ClipData;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -55,6 +56,9 @@ public class ZeroTraceNativePlugin extends Plugin {
     private static final String RELEASES_WEB_URL =
         "https://github.com/itz-masood-ahmad/ZeroTracePDF/releases";
 
+    private static final String PREFS_NAME = "zerotracepdf_prefs";
+    private static final String KEY_PENDING_ICON = "pending_launcher_icon";
+
     private static final String ALIAS_AUTO = ".LauncherAuto";
     private static final String ALIAS_LIGHT = ".LauncherLight";
     private static final String ALIAS_DARK = ".LauncherDark";
@@ -62,7 +66,7 @@ public class ZeroTraceNativePlugin extends Plugin {
     private File pendingCaptureFile;
 
     /**
-     * Returns which opt-in launcher icon alias is currently active ("auto", "light", or "dark").
+     * Returns the pending launcher icon if queued, or the currently active alias ("auto", "light", or "dark").
      */
     @PluginMethod
     public void getLauncherIcon(PluginCall call) {
@@ -71,22 +75,21 @@ public class ZeroTraceNativePlugin extends Plugin {
             call.reject("Activity unavailable.");
             return;
         }
-        PackageManager pm = activity.getPackageManager();
-        String pkg = activity.getPackageName();
-        String active = "auto";
-        if (isAliasEnabled(pm, pkg, ALIAS_DARK)) {
-            active = "dark";
-        } else if (isAliasEnabled(pm, pkg, ALIAS_LIGHT)) {
-            active = "light";
-        }
+        String active = getActiveAliasMode(activity);
+        String pending = getPrefs(activity).getString(KEY_PENDING_ICON, null);
+        boolean pendingRestart = pending != null && !pending.equals(active);
+
         JSObject ret = new JSObject();
-        ret.put("icon", active);
+        ret.put("icon", pending != null ? pending : active);
+        ret.put("activeIcon", active);
+        ret.put("pendingRestart", pendingRestart);
         call.resolve(ret);
     }
 
     /**
-     * Opt-in launcher icon switcher using activity aliases with DONT_KILL_APP.
-     * Note: launchers apply alias swaps asynchronously and may briefly refresh the home-screen shortcut.
+     * Queues a launcher icon change without immediately mutating activity aliases so the app
+     * does not flicker or reload while the user is actively using it.
+     * The change applies automatically when the app stops (closes/backgrounds) or on applyLauncherIconNow().
      */
     @PluginMethod
     public void setLauncherIcon(PluginCall call) {
@@ -100,12 +103,64 @@ public class ZeroTraceNativePlugin extends Plugin {
             call.reject("Activity unavailable.");
             return;
         }
-        PackageManager pm = activity.getPackageManager();
-        String pkg = activity.getPackageName();
 
-        String targetAlias = "light".equals(icon)
+        String active = getActiveAliasMode(activity);
+        SharedPreferences.Editor editor = getPrefs(activity).edit();
+        boolean pendingRestart = !icon.equals(active);
+        if (pendingRestart) {
+            editor.putString(KEY_PENDING_ICON, icon);
+        } else {
+            editor.remove(KEY_PENDING_ICON);
+        }
+        editor.apply();
+
+        JSObject ret = new JSObject();
+        ret.put("icon", icon);
+        ret.put("activeIcon", active);
+        ret.put("pendingRestart", pendingRestart);
+        call.resolve(ret);
+    }
+
+    /**
+     * Immediately applies any queued launcher icon swap when explicitly requested by the user.
+     */
+    @PluginMethod
+    public void applyLauncherIconNow(PluginCall call) {
+        Activity activity = getActivity();
+        if (activity == null) {
+            call.reject("Activity unavailable.");
+            return;
+        }
+        String applied = applyPendingLauncherIcon(activity);
+        JSObject ret = new JSObject();
+        ret.put("icon", applied != null ? applied : getActiveAliasMode(activity));
+        ret.put("pendingRestart", false);
+        call.resolve(ret);
+    }
+
+    /**
+     * Applies any queued launcher icon alias change. Called safely from MainActivity.onStop()
+     * so users never experience an abrupt reload while picking an icon.
+     */
+    public static String applyPendingLauncherIcon(Context context) {
+        SharedPreferences prefs = getPrefs(context);
+        String pending = prefs.getString(KEY_PENDING_ICON, null);
+        if (pending == null) return null;
+
+        String active = getActiveAliasMode(context);
+        if (pending.equals(active)) {
+            prefs.edit().remove(KEY_PENDING_ICON).apply();
+            return active;
+        }
+
+        String pkg = context.getPackageName();
+        PackageManager pm = context.getPackageManager();
+        String targetAlias = "light".equals(pending)
             ? ALIAS_LIGHT
-            : ("dark".equals(icon) ? ALIAS_DARK : ALIAS_AUTO);
+            : ("dark".equals(pending) ? ALIAS_DARK : ALIAS_AUTO);
+
+        // Clear pending first so a launcher-triggered recreation never loops.
+        prefs.edit().remove(KEY_PENDING_ICON).apply();
 
         String[] allAliases = new String[] { ALIAS_AUTO, ALIAS_LIGHT, ALIAS_DARK };
         for (String alias : allAliases) {
@@ -115,10 +170,19 @@ public class ZeroTraceNativePlugin extends Plugin {
                 : PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
             pm.setComponentEnabledSetting(component, state, PackageManager.DONT_KILL_APP);
         }
+        return pending;
+    }
 
-        JSObject ret = new JSObject();
-        ret.put("icon", icon);
-        call.resolve(ret);
+    private static SharedPreferences getPrefs(Context context) {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+    }
+
+    private static String getActiveAliasMode(Context context) {
+        PackageManager pm = context.getPackageManager();
+        String pkg = context.getPackageName();
+        if (isAliasEnabled(pm, pkg, ALIAS_DARK)) return "dark";
+        if (isAliasEnabled(pm, pkg, ALIAS_LIGHT)) return "light";
+        return "auto";
     }
 
     private static boolean isAliasEnabled(PackageManager pm, String pkg, String alias) {

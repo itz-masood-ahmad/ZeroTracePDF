@@ -17,9 +17,16 @@ export interface AppUpdateCheckResult {
 
 export type LauncherIconMode = 'auto' | 'light' | 'dark';
 
+export interface LauncherIconState {
+  icon: LauncherIconMode;
+  activeIcon?: LauncherIconMode;
+  pendingRestart: boolean;
+}
+
 export interface ZeroTraceNativePlugin {
-  getLauncherIcon(): Promise<{ icon: LauncherIconMode }>;
-  setLauncherIcon(options: { icon: LauncherIconMode }): Promise<{ icon: LauncherIconMode }>;
+  getLauncherIcon(): Promise<LauncherIconState>;
+  setLauncherIcon(options: { icon: LauncherIconMode }): Promise<LauncherIconState>;
+  applyLauncherIconNow(): Promise<{ icon: LauncherIconMode; pendingRestart: boolean }>;
   getAppVersion(): Promise<AppVersionInfo>;
   checkForUpdates(): Promise<AppUpdateCheckResult>;
   openExternalUrl(options: { url: string }): Promise<{ opened: boolean }>;
@@ -45,18 +52,24 @@ export function isNativeAndroidApp(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
 }
 
-export async function getNativeLauncherIcon(): Promise<LauncherIconMode | null> {
+export async function getNativeLauncherIcon(): Promise<LauncherIconState | null> {
   if (!isNativeAndroidApp()) return null;
-  const res = await ZeroTraceNative.getLauncherIcon();
-  return res.icon;
+  return ZeroTraceNative.getLauncherIcon();
 }
 
 export async function setNativeLauncherIcon(
   icon: LauncherIconMode,
-): Promise<LauncherIconMode | null> {
+): Promise<LauncherIconState | null> {
   if (!isNativeAndroidApp()) return null;
-  const res = await ZeroTraceNative.setLauncherIcon({ icon });
-  return res.icon;
+  return ZeroTraceNative.setLauncherIcon({ icon });
+}
+
+export async function applyNativeLauncherIconNow(): Promise<{
+  icon: LauncherIconMode;
+  pendingRestart: boolean;
+} | null> {
+  if (!isNativeAndroidApp()) return null;
+  return ZeroTraceNative.applyLauncherIconNow();
 }
 
 export async function getNativeAppVersion(): Promise<AppVersionInfo | null> {
