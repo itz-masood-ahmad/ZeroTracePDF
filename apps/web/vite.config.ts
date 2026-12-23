@@ -80,10 +80,16 @@ export default defineConfig(() => {
           scope: '.',
           icons: [
             {
+              src: 'app-icon.svg',
+              sizes: 'any',
+              type: 'image/svg+xml',
+              purpose: 'any maskable',
+            },
+            {
               src: 'app-icon.png',
               sizes: '192x192',
               type: 'image/png',
-              purpose: 'any maskable',
+              purpose: 'any',
             },
           ],
         },

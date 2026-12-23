@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <defs>
+    <linearGradient id="zt-bg-dark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="100%" stop-color="#1e3a8a" />
+    </linearGradient>
+    <linearGradient id="zt-grad-dark" x1="20%" y1="80%" x2="80%" y2="20%">
+      <stop offset="0%" stop-color="#fb7185" />
+      <stop offset="100%" stop-color="#e11d48" />
+    </linearGradient>
+    <pattern id="zt-grid-dark" width="24" height="24" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#3b82f6" stroke-opacity="0.2" stroke-width="1" />
+    </pattern>
+  </defs>
+  <rect width="108" height="108" rx="22" fill="url(#zt-bg-dark)" />
+  <rect width="108" height="108" rx="22" fill="url(#zt-grid-dark)" />
+  <g fill="url(#zt-grad-dark)" transform="translate(54 54) scale(1.38) rotate(45) translate(-54 -54)">
+    <path d="M36 43.5H50.5V33.5H57.5V43.5H72V50.5H36Z" />
+    <path d="M36 57.5H72V64.5H57.5V74.5H50.5V64.5H36Z" />
+  </g>
+</svg>

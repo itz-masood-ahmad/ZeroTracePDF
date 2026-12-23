@@ -36,6 +36,10 @@ export function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
     void syncNativeSystemBars(darkMode);
+    const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (favicon) {
+      favicon.href = darkMode ? './app-icon-dark.svg' : './app-icon-light.svg';
+    }
   }, [darkMode]);
 
   // Follow the OS theme until the user picks one.
