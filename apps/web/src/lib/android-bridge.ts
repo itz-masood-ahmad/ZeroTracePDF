@@ -24,6 +24,9 @@ export interface LauncherIconState {
 }
 
 export interface ZeroTraceNativePlugin {
+  getLocalModelStatus(): Promise<{ downloaded: boolean; sizeBytes: number }>;
+  downloadLocalModel(options: { url: string }): Promise<{ downloaded: boolean; sizeBytes: number }>;
+  deleteLocalModel(): Promise<{ deleted: boolean }>;
   getLauncherIcon(): Promise<LauncherIconState>;
   setLauncherIcon(options: { icon: LauncherIconMode }): Promise<LauncherIconState>;
   applyLauncherIconNow(): Promise<{ icon: LauncherIconMode; pendingRestart: boolean }>;
@@ -50,6 +53,28 @@ const ZeroTraceNative = registerPlugin<ZeroTraceNativePlugin>('ZeroTraceNative')
 
 export function isNativeAndroidApp(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+}
+
+export async function getNativeLocalModelStatus(): Promise<{
+  downloaded: boolean;
+  sizeBytes: number;
+} | null> {
+  if (!isNativeAndroidApp()) return null;
+  return ZeroTraceNative.getLocalModelStatus();
+}
+
+export async function downloadNativeLocalModel(url: string): Promise<{
+  downloaded: boolean;
+  sizeBytes: number;
+} | null> {
+  if (!isNativeAndroidApp()) return null;
+  return ZeroTraceNative.downloadLocalModel({ url });
+}
+
+export async function deleteNativeLocalModel(): Promise<boolean> {
+  if (!isNativeAndroidApp()) return false;
+  const res = await ZeroTraceNative.deleteLocalModel();
+  return res.deleted;
 }
 
 export async function getNativeLauncherIcon(): Promise<LauncherIconState | null> {

@@ -94,8 +94,18 @@ export default defineConfig(() => {
           ],
         },
         injectManifest: {
-          maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,wasm,mjs}'],
+          maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+          // Precache only the lightweight app shell; heavy tool chunks, WASM, and OCR assets cache lazily on first use.
+          globPatterns: [
+            'index.html',
+            '404.html',
+            'manifest.webmanifest',
+            'registerSW.js',
+            'app-icon*.svg',
+            'app-icon.png',
+            'assets/index-*.{js,css}',
+          ],
+          globIgnores: ['tesseract/**', '**/*.wasm', '**/*transformers*', '**/*ort-*'],
         },
       }),
     ],
