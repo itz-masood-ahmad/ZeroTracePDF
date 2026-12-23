@@ -1,25 +1,33 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
   <defs>
+    <linearGradient id="zt-bg-light" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="100%" stop-color="#e0f2fe" />
+    </linearGradient>
+    <linearGradient id="zt-bg-dark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="100%" stop-color="#1e3a8a" />
+    </linearGradient>
     <linearGradient id="zt-grad-light" x1="20%" y1="80%" x2="80%" y2="20%">
       <stop offset="0%" stop-color="#80d1ff" />
       <stop offset="100%" stop-color="#3fa3ff" />
     </linearGradient>
     <linearGradient id="zt-grad-dark" x1="20%" y1="80%" x2="80%" y2="20%">
-      <stop offset="0%" stop-color="#38bdf8" />
-      <stop offset="100%" stop-color="#60a5fa" />
+      <stop offset="0%" stop-color="#fb7185" />
+      <stop offset="100%" stop-color="#e11d48" />
     </linearGradient>
     <pattern id="zt-grid-light" width="24" height="24" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#e2e8f0" stroke-width="1" />
+      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#bae6fd" stroke-opacity="0.55" stroke-width="1" />
     </pattern>
     <pattern id="zt-grid-dark" width="24" height="24" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#1e293b" stroke-width="1" />
+      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#3b82f6" stroke-opacity="0.2" stroke-width="1" />
     </pattern>
     <style>
-      .bg { fill: #ffffff; }
+      .bg { fill: url(#zt-bg-light); }
       .grid { fill: url(#zt-grid-light); }
       .mark { fill: url(#zt-grad-light); }
       @media (prefers-color-scheme: dark) {
-        .bg { fill: #0f172a; }
+        .bg { fill: url(#zt-bg-dark); }
         .grid { fill: url(#zt-grid-dark); }
         .mark { fill: url(#zt-grad-dark); }
       }
