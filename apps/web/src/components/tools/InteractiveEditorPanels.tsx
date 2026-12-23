@@ -685,23 +685,34 @@ export function SignPdfPanel({ files, onComplete }: ToolPanelProps) {
             onPointerDown={(e) => {
               const rect = e.currentTarget.getBoundingClientRect();
               const ctx = e.currentTarget.getContext('2d');
-              if (!ctx) return;
+              if (!ctx || rect.width === 0 || rect.height === 0) return;
+              const x = (e.clientX - rect.left) * (e.currentTarget.width / rect.width);
+              const y = (e.clientY - rect.top) * (e.currentTarget.height / rect.height);
+              e.currentTarget.setPointerCapture(e.pointerId);
               ctx.strokeStyle = '#0f172a';
               ctx.lineWidth = 2.5;
               ctx.lineCap = 'round';
               ctx.beginPath();
-              ctx.moveTo(e.clientX - rect.left, e.clientY - rect.top);
+              ctx.moveTo(x, y);
               setDrawing(true);
             }}
             onPointerMove={(e) => {
               if (!drawing) return;
               const rect = e.currentTarget.getBoundingClientRect();
               const ctx = e.currentTarget.getContext('2d');
-              if (!ctx) return;
-              ctx.lineTo(e.clientX - rect.left, e.clientY - rect.top);
+              if (!ctx || rect.width === 0 || rect.height === 0) return;
+              const x = (e.clientX - rect.left) * (e.currentTarget.width / rect.width);
+              const y = (e.clientY - rect.top) * (e.currentTarget.height / rect.height);
+              ctx.lineTo(x, y);
               ctx.stroke();
             }}
-            onPointerUp={() => setDrawing(false)}
+            onPointerUp={(e) => {
+              if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                e.currentTarget.releasePointerCapture(e.pointerId);
+              }
+              setDrawing(false);
+            }}
+            onPointerCancel={() => setDrawing(false)}
             onPointerLeave={() => setDrawing(false)}
             className="w-full cursor-crosshair touch-none rounded-xl border border-slate-300 bg-white"
           />

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Layout } from './components/Layout.js';
+import { syncNativeSystemBars } from './lib/android-bridge.js';
 import { HomePage } from './pages/HomePage.js';
 import { PrivacyPage } from './pages/PrivacyPage.js';
 import { ToolPage } from './pages/ToolPage.js';
@@ -34,6 +35,7 @@ export function App() {
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
+    void syncNativeSystemBars(darkMode);
   }, [darkMode]);
 
   // Follow the OS theme until the user picks one.

@@ -26,7 +26,7 @@ test.describe('GitHub Pages Subpath & Zero-Network Privacy Audit', () => {
     });
 
     await page.goto('./');
-    await expect(page.getByText('ZeroTracePDF').first()).toBeVisible();
+    await expect(page.getByText('Zero Trace PDF').first()).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Lock / Protect PDF' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Unlock PDF' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Metadata & Zero-Trace Scrub' })).toBeVisible();
