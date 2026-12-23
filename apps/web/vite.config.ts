@@ -15,8 +15,9 @@ function normalizeBasePath(raw?: string): string {
 function zeroTraceAssetsPlugin() {
   const rootNodeModules = path.resolve(import.meta.dirname, '../../node_modules');
   const publicTessDir = path.resolve(import.meta.dirname, 'public/tesseract');
+  const publicOrtDir = path.resolve(import.meta.dirname, 'public/ort');
 
-  const filesToCopy: Array<[string, string]> = [
+  const tessFiles: Array<[string, string]> = [
     [path.join(rootNodeModules, 'tesseract.js/dist/worker.min.js'), 'worker.min.js'],
     [
       path.join(rootNodeModules, 'tesseract.js-core/tesseract-core-lstm.wasm.js'),
@@ -32,13 +33,30 @@ function zeroTraceAssetsPlugin() {
     ],
   ];
 
+  const ortFiles: Array<[string, string]> = [
+    [
+      path.join(rootNodeModules, 'onnxruntime-web/dist/ort-wasm-simd-threaded.asyncify.mjs'),
+      'ort-wasm-simd-threaded.asyncify.mjs',
+    ],
+    [
+      path.join(rootNodeModules, 'onnxruntime-web/dist/ort-wasm-simd-threaded.asyncify.wasm'),
+      'ort-wasm-simd-threaded.asyncify.wasm',
+    ],
+  ];
+
   return {
     name: 'zerotracepdf-assets-and-pages-fallback',
     buildStart() {
       fs.mkdirSync(publicTessDir, { recursive: true });
-      for (const [src, destName] of filesToCopy) {
+      for (const [src, destName] of tessFiles) {
         if (fs.existsSync(src)) {
           fs.copyFileSync(src, path.join(publicTessDir, destName));
+        }
+      }
+      fs.mkdirSync(publicOrtDir, { recursive: true });
+      for (const [src, destName] of ortFiles) {
+        if (fs.existsSync(src)) {
+          fs.copyFileSync(src, path.join(publicOrtDir, destName));
         }
       }
     },
@@ -105,7 +123,7 @@ export default defineConfig(() => {
             'app-icon.png',
             'assets/index-*.{js,css}',
           ],
-          globIgnores: ['tesseract/**', '**/*.wasm', '**/*transformers*', '**/*ort-*'],
+          globIgnores: ['tesseract/**', 'ort/**', '**/*.wasm', '**/*transformers*', '**/*ort-*'],
         },
       }),
     ],

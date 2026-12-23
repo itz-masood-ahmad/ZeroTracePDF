@@ -262,8 +262,8 @@ export function HomePage() {
       )}
 
       <section className="space-y-4">
-        <div className="flex flex-col gap-3 2xl:flex-row 2xl:items-center 2xl:justify-between">
-          <div className="relative w-full 2xl:max-w-xs 2xl:shrink-0">
+        <div className="flex flex-col gap-3">
+          <div className="relative w-full sm:max-w-xl">
             <Search className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
             <input
               ref={searchRef}
