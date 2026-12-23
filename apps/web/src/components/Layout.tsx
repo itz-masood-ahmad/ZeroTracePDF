@@ -20,11 +20,15 @@ import {
 import {
   checkNativeForUpdates,
   getNativeAppVersion,
+  getNativeLauncherIcon,
   isNativeAndroidApp,
   openNativeExternalUrl,
+  setNativeLauncherIcon,
   toggleNativeSecureScreen,
   type AppUpdateCheckResult,
+  type LauncherIconMode,
 } from '../lib/android-bridge.js';
+import { BrandLogo } from './BrandLogo.js';
 
 const NAV_ITEMS: Array<{
   to: string;
@@ -77,6 +81,8 @@ export function Layout({ darkMode, onToggleDark, children }: LayoutProps) {
   const [secureScreen, setSecureScreen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [appVersion, setAppVersion] = useState<string | null>(null);
+  const [launcherIcon, setLauncherIcon] = useState<LauncherIconMode>('auto');
+  const [iconNotice, setIconNotice] = useState<string | null>(null);
   const [checkingUpdates, setCheckingUpdates] = useState(false);
   const [updateResult, setUpdateResult] = useState<AppUpdateCheckResult | null>(null);
 
@@ -87,7 +93,26 @@ export function Layout({ darkMode, onToggleDark, children }: LayoutProps) {
         if (info?.versionName) setAppVersion(info.versionName);
       })
       .catch(() => {});
+    void getNativeLauncherIcon()
+      .then((icon) => {
+        if (icon) setLauncherIcon(icon);
+      })
+      .catch(() => {});
   }, [onAndroid]);
+
+  const handleSetLauncherIcon = async (next: LauncherIconMode) => {
+    setIconNotice(null);
+    try {
+      const applied = await setNativeLauncherIcon(next);
+      if (applied) {
+        setLauncherIcon(applied);
+        const label = applied === 'auto' ? 'Auto (Theme)' : applied === 'light' ? 'Light' : 'Dark';
+        setIconNotice(`App icon set to ${label}. Your launcher may take a few seconds to refresh.`);
+      }
+    } catch {
+      setIconNotice('Unable to change the launcher icon on this device.');
+    }
+  };
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -152,13 +177,7 @@ export function Layout({ darkMode, onToggleDark, children }: LayoutProps) {
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:h-16 sm:px-6">
           <div className="flex min-w-0 items-center gap-5 xl:gap-6">
             <Link to="/" className="flex shrink-0 items-center gap-2.5 whitespace-nowrap">
-              <img
-                src="./app-icon.png"
-                alt=""
-                width={36}
-                height={36}
-                className="h-8 w-8 shrink-0 rounded-xl border border-slate-200/80 bg-white object-cover shadow-xs sm:h-9 sm:w-9 dark:border-slate-700"
-              />
+              <BrandLogo className="h-8 w-8 sm:h-9 sm:w-9" />
               <span className="text-base font-bold tracking-normal sm:text-lg">Zero Trace PDF</span>
               <span className="hidden rounded-full bg-sky-500/10 px-2 py-0.5 text-[11px] font-semibold text-sky-700 xl:inline-block dark:text-sky-300">
                 Zero-DB • Free
@@ -357,13 +376,7 @@ export function Layout({ darkMode, onToggleDark, children }: LayoutProps) {
           >
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <img
-                  src="./app-icon.png"
-                  alt=""
-                  width={32}
-                  height={32}
-                  className="h-8 w-8 rounded-lg border border-slate-200 bg-white object-cover dark:border-slate-700"
-                />
+                <BrandLogo className="h-8 w-8" />
                 <div>
                   <h2 className="text-sm font-bold">Zero Trace PDF</h2>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -415,6 +428,52 @@ export function Layout({ darkMode, onToggleDark, children }: LayoutProps) {
                   </span>
                   <span className="font-semibold">{secureScreen ? 'ON' : 'OFF'}</span>
                 </button>
+              )}
+
+              {onAndroid && (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-950">
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                      App Icon Style
+                    </span>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">Opt-in</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        ['auto', 'Auto'],
+                        ['light', 'Light'],
+                        ['dark', 'Dark'],
+                      ] as const
+                    ).map(([mode, label]) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        aria-pressed={launcherIcon === mode}
+                        onClick={() => void handleSetLauncherIcon(mode)}
+                        className={`rounded-lg border px-2 py-2 text-xs font-medium transition ${
+                          launcherIcon === mode
+                            ? 'border-sky-500 bg-sky-600 text-white'
+                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="mt-2 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                    Auto adapts to phone dark mode &amp; Material You themes. Manual icon swaps
+                    update in the background and may briefly flicker.
+                  </p>
+                  {iconNotice && (
+                    <p
+                      role="status"
+                      className="mt-1.5 text-[11px] font-medium text-sky-700 dark:text-sky-300"
+                    >
+                      {iconNotice}
+                    </p>
+                  )}
+                </div>
               )}
 
               {onAndroid && (

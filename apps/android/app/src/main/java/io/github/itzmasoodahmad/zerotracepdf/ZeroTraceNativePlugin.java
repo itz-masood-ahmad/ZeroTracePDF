@@ -2,6 +2,7 @@ package io.github.itzmasoodahmad.zerotracepdf;
 
 import android.app.Activity;
 import android.content.ClipData;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
@@ -54,7 +55,77 @@ public class ZeroTraceNativePlugin extends Plugin {
     private static final String RELEASES_WEB_URL =
         "https://github.com/itz-masood-ahmad/ZeroTracePDF/releases";
 
+    private static final String ALIAS_AUTO = ".LauncherAuto";
+    private static final String ALIAS_LIGHT = ".LauncherLight";
+    private static final String ALIAS_DARK = ".LauncherDark";
+
     private File pendingCaptureFile;
+
+    /**
+     * Returns which opt-in launcher icon alias is currently active ("auto", "light", or "dark").
+     */
+    @PluginMethod
+    public void getLauncherIcon(PluginCall call) {
+        Activity activity = getActivity();
+        if (activity == null) {
+            call.reject("Activity unavailable.");
+            return;
+        }
+        PackageManager pm = activity.getPackageManager();
+        String pkg = activity.getPackageName();
+        String active = "auto";
+        if (isAliasEnabled(pm, pkg, ALIAS_DARK)) {
+            active = "dark";
+        } else if (isAliasEnabled(pm, pkg, ALIAS_LIGHT)) {
+            active = "light";
+        }
+        JSObject ret = new JSObject();
+        ret.put("icon", active);
+        call.resolve(ret);
+    }
+
+    /**
+     * Opt-in launcher icon switcher using activity aliases with DONT_KILL_APP.
+     * Note: launchers apply alias swaps asynchronously and may briefly refresh the home-screen shortcut.
+     */
+    @PluginMethod
+    public void setLauncherIcon(PluginCall call) {
+        String icon = call.getString("icon", "auto");
+        if (!"auto".equals(icon) && !"light".equals(icon) && !"dark".equals(icon)) {
+            call.reject("Invalid icon value. Expected auto, light, or dark.");
+            return;
+        }
+        Activity activity = getActivity();
+        if (activity == null) {
+            call.reject("Activity unavailable.");
+            return;
+        }
+        PackageManager pm = activity.getPackageManager();
+        String pkg = activity.getPackageName();
+
+        String targetAlias = "light".equals(icon)
+            ? ALIAS_LIGHT
+            : ("dark".equals(icon) ? ALIAS_DARK : ALIAS_AUTO);
+
+        String[] allAliases = new String[] { ALIAS_AUTO, ALIAS_LIGHT, ALIAS_DARK };
+        for (String alias : allAliases) {
+            ComponentName component = new ComponentName(pkg, pkg + alias);
+            int state = alias.equals(targetAlias)
+                ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                : PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
+            pm.setComponentEnabledSetting(component, state, PackageManager.DONT_KILL_APP);
+        }
+
+        JSObject ret = new JSObject();
+        ret.put("icon", icon);
+        call.resolve(ret);
+    }
+
+    private static boolean isAliasEnabled(PackageManager pm, String pkg, String alias) {
+        ComponentName component = new ComponentName(pkg, pkg + alias);
+        int state = pm.getComponentEnabledSetting(component);
+        return state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
+    }
 
     /**
      * Returns the installed Android app versionName and versionCode.
