@@ -1,44 +1,198 @@
 const STOP_WORDS = new Set([
-  'the',
-  'is',
-  'at',
-  'which',
-  'on',
   'a',
+  'about',
+  'above',
+  'after',
+  'again',
+  'against',
+  'all',
+  'also',
+  'am',
   'an',
   'and',
-  'or',
-  'but',
-  'in',
-  'with',
-  'to',
-  'for',
-  'of',
-  'as',
-  'by',
-  'from',
-  'that',
-  'this',
-  'it',
-  'be',
+  'any',
   'are',
-  'was',
-  'were',
+  'as',
+  'at',
+  'be',
+  'because',
   'been',
-  'have',
-  'has',
-  'had',
-  'do',
-  'does',
-  'did',
-  'will',
-  'would',
+  'before',
+  'being',
+  'below',
+  'between',
+  'both',
+  'but',
+  'by',
   'can',
   'could',
-  'should',
-  'not',
+  'did',
+  'do',
+  'does',
+  'doing',
+  'down',
+  'during',
+  'each',
+  'few',
+  'for',
+  'from',
+  'further',
+  'get',
+  'got',
+  'had',
+  'has',
+  'have',
+  'having',
+  'he',
+  'her',
+  'here',
+  'hers',
+  'herself',
+  'him',
+  'himself',
+  'his',
+  'how',
+  'http',
+  'https',
+  'if',
+  'in',
+  'into',
+  'is',
+  'it',
+  'its',
+  'itself',
+  'just',
+  'like',
+  'make',
+  'many',
+  'may',
+  'me',
+  'might',
+  'more',
+  'most',
+  'must',
+  'my',
+  'myself',
+  'new',
   'no',
+  'nor',
+  'not',
+  'now',
+  'of',
+  'off',
+  'on',
+  'once',
+  'one',
+  'only',
+  'or',
+  'other',
+  'our',
+  'ours',
+  'ourselves',
+  'out',
+  'over',
+  'own',
+  'page',
+  'pages',
+  'pdf',
+  'per',
+  'said',
+  'same',
+  'see',
+  'she',
+  'should',
+  'since',
+  'so',
+  'some',
+  'still',
+  'such',
+  'take',
+  'than',
+  'that',
+  'the',
+  'their',
+  'theirs',
+  'them',
+  'themselves',
+  'then',
+  'there',
+  'these',
+  'they',
+  'this',
+  'those',
+  'through',
+  'to',
+  'too',
+  'under',
+  'until',
+  'up',
+  'use',
+  'used',
+  'using',
+  'very',
+  'via',
+  'was',
+  'we',
+  'well',
+  'were',
+  'what',
+  'when',
+  'where',
+  'which',
+  'while',
+  'who',
+  'whom',
+  'why',
+  'will',
+  'with',
+  'within',
+  'without',
+  'would',
+  'www',
+  'you',
+  'your',
+  'yours',
+  'yourself',
+  'com',
+  'org',
+  'net',
 ]);
+
+const ABBREVIATIONS =
+  /\b(Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|Mt|Inc|Ltd|Co|Corp|LLC|vs|etc|e\.g|i\.e|Fig|Figs|Eq|Sec|Vol|No|Ch|pp|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\./gi;
+
+export interface LocalSummaryPoint {
+  text: string;
+  page: number;
+  score: number;
+}
+
+export interface LocalSummaryOptions {
+  maxSentences?: number;
+  mode?: 'key-points' | 'tldr' | 'executive' | 'headline';
+}
+
+export interface LocalStructuredFacts {
+  dates: string[];
+  amounts: string[];
+  emails: string[];
+  links: string[];
+}
+
+export interface LocalDocumentAnalysis {
+  summaryPoints: LocalSummaryPoint[];
+  summarySentences: string[];
+  headline: string;
+  tldr: string;
+  keywords: string[];
+  keyphrases: string[];
+  facts: LocalStructuredFacts;
+  actionItems: Array<{ text: string; page: number }>;
+  wordCount: number;
+  estimatedReadMinutes: number;
+  pageCount: number;
+  strippedBoilerplateLines: number;
+}
 
 export interface LocalSummaryResult {
   summarySentences: string[];
@@ -47,73 +201,522 @@ export interface LocalSummaryResult {
   estimatedReadMinutes: number;
 }
 
+export interface LocalPageInput {
+  pageNumber: number;
+  text: string;
+}
+
+export interface LocalSearchHit {
+  page: number;
+  text: string;
+  score: number;
+}
+
+function stemWord(raw: string): string {
+  if (raw.length <= 4) return raw;
+  if (raw.endsWith('ization') && raw.length > 8) return `${raw.slice(0, -7)}iz`;
+  if (raw.endsWith('ation') && raw.length > 7) return raw.slice(0, -5);
+  if (raw.endsWith('tion') && raw.length > 6) return raw.slice(0, -3);
+  if (raw.endsWith('ment') && raw.length > 6) return raw.slice(0, -4);
+  if (raw.endsWith('ness') && raw.length > 6) return raw.slice(0, -4);
+  if (raw.endsWith('ies') && raw.length > 4) return `${raw.slice(0, -3)}y`;
+  if (raw.endsWith('ing') && raw.length > 5) return raw.slice(0, -3);
+  if (raw.endsWith('ed') && raw.length > 4) return raw.slice(0, -2);
+  if (raw.endsWith('es') && raw.length > 4) return raw.slice(0, -2);
+  if (raw.endsWith('s') && !raw.endsWith('ss') && raw.length > 4) return raw.slice(0, -1);
+  return raw;
+}
+
+function tokenize(text: string): string[] {
+  return (text.toLowerCase().match(/[a-z0-9][a-z0-9'-]*/g) ?? []).filter(
+    (w) => w.length >= 2 && !/^\d+$/.test(w),
+  );
+}
+
+function tokenizeFiltered(text: string): string[] {
+  return tokenize(text).filter((w) => !STOP_WORDS.has(w));
+}
+
 /**
- * Summarizes document text 100% locally offline using TF-style sentence scoring
- * without requiring network calls, API keys, or multi-GB model downloads.
+ * Splits text into sentences without breaking on common abbreviations or decimal numbers.
  */
-export function summarizeTextLocally(rawText: string, maxSentences = 5): LocalSummaryResult {
-  const cleaned = rawText.replace(/\s+/g, ' ').trim();
-  const words = cleaned.toLowerCase().match(/[a-z0-9]{2,}/g) ?? [];
-  const wordCount = words.length;
-  const estimatedReadMinutes = Math.max(1, Math.ceil(wordCount / 220));
+export function splitSentencesSafe(rawText: string): string[] {
+  const placeholder = '\u0001';
+  const protectedText = rawText
+    .replace(/\r\n/g, '\n')
+    .replace(ABBREVIATIONS, (match) => match.slice(0, -1) + placeholder)
+    .replace(/(\d)\.(\d)/g, `$1${placeholder}$2`)
+    .replace(/([A-Z])\.([A-Z])\./g, `$1${placeholder}$2${placeholder}`);
 
-  if (!cleaned) {
-    return {
-      summarySentences: [],
-      keywords: [],
-      wordCount: 0,
-      estimatedReadMinutes: 1,
-    };
+  return protectedText
+    .split(/(?<=[.!?])\s+|\n{2,}/)
+    .map((segment) =>
+      segment
+        .replaceAll(placeholder, '.')
+        .replace(/\s+/g, ' ')
+        .replace(/^[\s•\-*–—]+/, '')
+        .trim(),
+    )
+    .filter((s) => s.length >= 24 && /[a-zA-Z]{2,}/.test(s));
+}
+
+function stripRepeatedBoilerplate(pages: LocalPageInput[]): {
+  cleanedPages: LocalPageInput[];
+  strippedCount: number;
+} {
+  if (pages.length < 3) {
+    return { cleanedPages: pages, strippedCount: 0 };
   }
 
-  const freq = new Map<string, number>();
-  for (const w of words) {
-    if (!STOP_WORDS.has(w)) {
-      freq.set(w, (freq.get(w) ?? 0) + 1);
+  const linePageCounts = new Map<string, number>();
+  for (const page of pages) {
+    const uniqueLines = new Set(
+      page.text
+        .split(/\r?\n/)
+        .map((line) => line.replace(/\s+/g, ' ').trim())
+        .filter((line) => line.length >= 3 && line.length <= 120),
+    );
+    for (const line of uniqueLines) {
+      const normalized = line.toLowerCase().replace(/\d+/g, '#');
+      linePageCounts.set(normalized, (linePageCounts.get(normalized) ?? 0) + 1);
     }
   }
 
-  const keywords = Array.from(freq.entries())
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 8)
-    .map(([word]) => word);
-
-  const rawSentences = cleaned
-    .split(/(?<=[.!?])\s+/)
-    .map((s) => s.trim())
-    .filter((s) => s.length >= 25);
-
-  if (rawSentences.length <= maxSentences) {
-    return {
-      summarySentences: rawSentences.length > 0 ? rawSentences : [cleaned.slice(0, 400)],
-      keywords,
-      wordCount,
-      estimatedReadMinutes,
-    };
+  const threshold = Math.max(2, Math.ceil(pages.length * 0.6));
+  const boilerplate = new Set<string>();
+  for (const [norm, count] of linePageCounts.entries()) {
+    if (count >= threshold) boilerplate.add(norm);
   }
 
-  const scored = rawSentences.map((sentence, index) => {
-    const tokens = sentence.toLowerCase().match(/[a-z0-9]{2,}/g) ?? [];
-    let score = 0;
-    for (const tok of tokens) {
-      score += freq.get(tok) ?? 0;
-    }
-    const normalizedScore = score / Math.max(4, Math.sqrt(tokens.length));
-    // Slight bias for early introductory sentences
-    const positionBoost = index < 2 ? 1.15 : 1;
-    return { sentence, index, score: normalizedScore * positionBoost };
+  if (boilerplate.size === 0) {
+    return { cleanedPages: pages, strippedCount: 0 };
+  }
+
+  let strippedCount = 0;
+  const cleanedPages = pages.map((page) => {
+    const kept = page.text.split(/\r?\n/).filter((line) => {
+      const trimmed = line.replace(/\s+/g, ' ').trim();
+      if (!trimmed) return true;
+      const normalized = trimmed.toLowerCase().replace(/\d+/g, '#');
+      if (boilerplate.has(normalized)) {
+        strippedCount += 1;
+        return false;
+      }
+      return true;
+    });
+    return { pageNumber: page.pageNumber, text: kept.join('\n') };
   });
 
-  const top = scored
-    .sort((a, b) => b.score - a.score)
-    .slice(0, maxSentences)
-    .sort((a, b) => a.index - b.index)
-    .map((item) => item.sentence);
+  return { cleanedPages, strippedCount };
+}
+
+function cosineSimilarity(a: Map<string, number>, b: Map<string, number>): number {
+  if (a.size === 0 || b.size === 0) return 0;
+  let dot = 0;
+  let normA = 0;
+  let normB = 0;
+  for (const [k, v] of a.entries()) {
+    normA += v * v;
+    const bv = b.get(k);
+    if (bv !== undefined) dot += v * bv;
+  }
+  for (const v of b.values()) normB += v * v;
+  const denom = Math.sqrt(normA) * Math.sqrt(normB);
+  return denom > 0 ? dot / denom : 0;
+}
+
+function extractKeyphrases(text: string, limit = 8): string[] {
+  const counts = new Map<string, number>();
+  const sentences = splitSentencesSafe(text);
+  for (const sentence of sentences) {
+    const rawTokens = tokenize(sentence);
+    for (let i = 0; i < rawTokens.length; i++) {
+      const w1 = rawTokens[i]!;
+      if (STOP_WORDS.has(w1) || w1.length < 3) continue;
+      if (i + 1 < rawTokens.length) {
+        const w2 = rawTokens[i + 1]!;
+        if (!STOP_WORDS.has(w2) && w2.length >= 3) {
+          const phrase = `${w1} ${w2}`;
+          counts.set(phrase, (counts.get(phrase) ?? 0) + 1);
+          if (i + 2 < rawTokens.length) {
+            const w3 = rawTokens[i + 2]!;
+            if (!STOP_WORDS.has(w3) && w3.length >= 3) {
+              const tri = `${w1} ${w2} ${w3}`;
+              counts.set(tri, (counts.get(tri) ?? 0) + 1.2);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  return Array.from(counts.entries())
+    .filter(([, count]) => count >= 2)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, limit * 2)
+    .map(([phrase]) => phrase)
+    .filter((phrase, idx, arr) => {
+      // Drop shorter bigram if already covered by a higher-ranked trigram.
+      return !arr.slice(0, idx).some((existing) => existing.includes(phrase));
+    })
+    .slice(0, limit);
+}
+
+function extractStructuredFacts(text: string): LocalStructuredFacts {
+  const unique = (items: string[], max = 16) =>
+    Array.from(new Set(items.map((x) => x.trim()).filter(Boolean))).slice(0, max);
+
+  const dateRegex =
+    /\b(?:\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\s+\d{1,2},?\s+\d{2,4}|\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\s+\d{2,4})\b/gi;
+  const amountRegex =
+    /(?:[$€£₹¥]\s?\d[\d,]*(?:\.\d{1,2})?(?:\s?(?:million|billion|thousand|M|B|K))?|\b\d[\d,]*(?:\.\d{1,2})?\s?(?:USD|EUR|GBP|INR|%))/gi;
+  const emailRegex = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
+  const linkRegex = /\bhttps?:\/\/[^\s)>"']+/gi;
 
   return {
-    summarySentences: top,
+    dates: unique(text.match(dateRegex) ?? []),
+    amounts: unique(text.match(amountRegex) ?? []),
+    emails: unique(text.match(emailRegex) ?? []),
+    links: unique(text.match(linkRegex) ?? []),
+  };
+}
+
+const ACTION_PATTERN =
+  /\b(must|shall|required|action item|deadline|due by|please\s+\w+|need(?:s)? to|should\s+(?:submit|review|approve|complete|send|verify|update|sign|provide)|responsible for|deliverable|follow[- ]up)\b/i;
+
+/**
+ * Analyzes multi-page document content 100% locally using boilerplate stripping,
+ * TF-IDF + TextRank scoring, MMR redundancy removal, keyphrases, facts, and page provenance.
+ */
+export function summarizePagesLocally(
+  pages: LocalPageInput[],
+  options: LocalSummaryOptions = {},
+): LocalDocumentAnalysis {
+  const mode = options.mode ?? 'key-points';
+  const rawMax =
+    mode === 'headline'
+      ? 1
+      : mode === 'tldr'
+        ? Math.min(options.maxSentences ?? 3, 3)
+        : mode === 'executive'
+          ? (options.maxSentences ?? 8)
+          : (options.maxSentences ?? 5);
+  const maxSentences = Math.max(1, Math.min(15, rawMax));
+
+  const { cleanedPages, strippedCount } = stripRepeatedBoilerplate(pages);
+  const fullText = cleanedPages.map((p) => p.text).join('\n\n');
+  const allTokens = tokenize(fullText);
+  const wordCount = allTokens.length;
+  const estimatedReadMinutes = Math.max(1, Math.ceil(wordCount / 220));
+
+  if (!fullText.trim()) {
+    return {
+      summaryPoints: [],
+      summarySentences: [],
+      headline: '',
+      tldr: '',
+      keywords: [],
+      keyphrases: [],
+      facts: { dates: [], amounts: [], emails: [], links: [] },
+      actionItems: [],
+      wordCount: 0,
+      estimatedReadMinutes: 1,
+      pageCount: pages.length,
+      strippedBoilerplateLines: strippedCount,
+    };
+  }
+
+  // Stemmed term frequencies for keywords.
+  const stemmedFreq = new Map<string, number>();
+  const displayTerm = new Map<string, Map<string, number>>();
+  for (const w of tokenizeFiltered(fullText)) {
+    const stem = stemWord(w);
+    stemmedFreq.set(stem, (stemmedFreq.get(stem) ?? 0) + 1);
+    let forms = displayTerm.get(stem);
+    if (!forms) {
+      forms = new Map();
+      displayTerm.set(stem, forms);
+    }
+    forms.set(w, (forms.get(w) ?? 0) + 1);
+  }
+
+  const keywords = Array.from(stemmedFreq.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 10)
+    .map(([stem]) => {
+      const forms = displayTerm.get(stem);
+      if (!forms) return stem;
+      return Array.from(forms.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] ?? stem;
+    });
+
+  const keyphrases = extractKeyphrases(fullText, 8);
+  const facts = extractStructuredFacts(fullText);
+
+  // Build sentence list with page provenance.
+  const sentences: Array<{ text: string; page: number; index: number; isEarlyOnPage: boolean }> =
+    [];
+  const actionItems: Array<{ text: string; page: number }> = [];
+  const seenAction = new Set<string>();
+
+  for (const page of cleanedPages) {
+    const pageSentences = splitSentencesSafe(page.text);
+    pageSentences.forEach((sentence, sIdx) => {
+      sentences.push({
+        text: sentence,
+        page: page.pageNumber,
+        index: sentences.length,
+        isEarlyOnPage: sIdx === 0,
+      });
+      if (ACTION_PATTERN.test(sentence) && actionItems.length < 12) {
+        const key = sentence.toLowerCase().slice(0, 60);
+        if (!seenAction.has(key)) {
+          seenAction.add(key);
+          actionItems.push({ text: sentence, page: page.pageNumber });
+        }
+      }
+    });
+  }
+
+  if (sentences.length === 0) {
+    const fallback = fullText.replace(/\s+/g, ' ').trim().slice(0, 400);
+    const point: LocalSummaryPoint = {
+      text: fallback,
+      page: cleanedPages[0]?.pageNumber ?? 1,
+      score: 1,
+    };
+    return {
+      summaryPoints: [point],
+      summarySentences: [fallback],
+      headline: fallback.slice(0, 120),
+      tldr: fallback,
+      keywords,
+      keyphrases,
+      facts,
+      actionItems,
+      wordCount,
+      estimatedReadMinutes,
+      pageCount: pages.length,
+      strippedBoilerplateLines: strippedCount,
+    };
+  }
+
+  // Build TF-IDF vectors per sentence.
+  const totalDocs = sentences.length;
+  const docFreq = new Map<string, number>();
+  const sentenceTermCounts: Array<Map<string, number>> = sentences.map((s) => {
+    const counts = new Map<string, number>();
+    for (const w of tokenizeFiltered(s.text)) {
+      const stem = stemWord(w);
+      counts.set(stem, (counts.get(stem) ?? 0) + 1);
+    }
+    for (const stem of counts.keys()) {
+      docFreq.set(stem, (docFreq.get(stem) ?? 0) + 1);
+    }
+    return counts;
+  });
+
+  const tfidfVectors = sentenceTermCounts.map((counts) => {
+    const vec = new Map<string, number>();
+    const total = Array.from(counts.values()).reduce((acc, v) => acc + v, 0) || 1;
+    for (const [stem, count] of counts.entries()) {
+      const df = docFreq.get(stem) ?? 1;
+      const idf = Math.log(1 + (totalDocs - df + 0.5) / (df + 0.5));
+      vec.set(stem, (count / total) * idf);
+    }
+    return vec;
+  });
+
+  // Base TF-IDF relevance score with slight boost for intro / page-opening sentences and numbers.
+  const baseScores = sentences.map((s, idx) => {
+    const vec = tfidfVectors[idx]!;
+    let score = 0;
+    for (const w of vec.values()) score += w;
+    const lenTokens = tokenize(s.text).length;
+    const lengthPenalty = lenTokens < 6 ? 0.65 : lenTokens > 55 ? 0.8 : 1;
+    const posBoost = s.index < 2 ? 1.2 : s.isEarlyOnPage ? 1.08 : 1;
+    const digitBoost = /\d/.test(s.text) ? 1.05 : 1;
+    return score * lengthPenalty * posBoost * digitBoost;
+  });
+
+  // Lightweight TextRank blend (capped to first 160 sentences for snappy old-device speed).
+  const rankScores = [...baseScores];
+  const graphLimit = Math.min(totalDocs, 160);
+  if (graphLimit > 2) {
+    const normBase = Math.max(...baseScores.slice(0, graphLimit), 0.001);
+    const pr = new Array<number>(graphLimit).fill(1 / graphLimit);
+    const edgeWeights: Array<Array<[number, number]>> = Array.from(
+      { length: graphLimit },
+      () => [],
+    );
+    const weightSum = new Array<number>(graphLimit).fill(0);
+
+    for (let i = 0; i < graphLimit; i++) {
+      for (let j = i + 1; j < graphLimit; j++) {
+        const sim = cosineSimilarity(tfidfVectors[i]!, tfidfVectors[j]!);
+        if (sim > 0.08) {
+          edgeWeights[i]!.push([j, sim]);
+          edgeWeights[j]!.push([i, sim]);
+          weightSum[i] = (weightSum[i] ?? 0) + sim;
+          weightSum[j] = (weightSum[j] ?? 0) + sim;
+        }
+      }
+    }
+
+    const damping = 0.85;
+    for (let iter = 0; iter < 6; iter++) {
+      const next = new Array<number>(graphLimit).fill((1 - damping) / graphLimit);
+      for (let i = 0; i < graphLimit; i++) {
+        const edges = edgeWeights[i]!;
+        const sumW = weightSum[i] ?? 0;
+        if (sumW === 0) continue;
+        for (const [j, w] of edges) {
+          next[j] = (next[j] ?? 0) + damping * (pr[i] ?? 0) * (w / sumW);
+        }
+      }
+      for (let i = 0; i < graphLimit; i++) pr[i] = next[i] ?? 0;
+    }
+
+    const maxPr = Math.max(...pr, 0.0001);
+    for (let i = 0; i < graphLimit; i++) {
+      rankScores[i] = 0.55 * ((baseScores[i] ?? 0) / normBase) + 0.45 * ((pr[i] ?? 0) / maxPr);
+    }
+    for (let i = graphLimit; i < totalDocs; i++) {
+      rankScores[i] = (baseScores[i] ?? 0) / normBase;
+    }
+  }
+
+  // MMR (Maximal Marginal Relevance) selection to remove redundant near-duplicate points.
+  const selectedIndices: number[] = [];
+  const lambda = 0.72;
+  const targetCount = Math.min(maxSentences, totalDocs);
+
+  while (selectedIndices.length < targetCount) {
+    let bestIdx = -1;
+    let bestMmr = -Infinity;
+    for (let i = 0; i < totalDocs; i++) {
+      if (selectedIndices.includes(i)) continue;
+      let maxSim = 0;
+      for (const chosen of selectedIndices) {
+        const sim = cosineSimilarity(tfidfVectors[i]!, tfidfVectors[chosen]!);
+        if (sim > maxSim) maxSim = sim;
+      }
+      const mmr = lambda * (rankScores[i] ?? 0) - (1 - lambda) * maxSim;
+      if (mmr > bestMmr) {
+        bestMmr = mmr;
+        bestIdx = i;
+      }
+    }
+    if (bestIdx === -1) break;
+    selectedIndices.push(bestIdx);
+  }
+
+  const bestSingleIdx = selectedIndices[0] ?? 0;
+  const headline = sentences[bestSingleIdx]!.text;
+  const ordered = selectedIndices.sort((a, b) => a - b);
+  const summaryPoints: LocalSummaryPoint[] = ordered.map((idx) => ({
+    text: sentences[idx]!.text,
+    page: sentences[idx]!.page,
+    score: Number((rankScores[idx] ?? 0).toFixed(3)),
+  }));
+  const tldr = summaryPoints
+    .slice(0, Math.min(2, summaryPoints.length))
+    .map((p) => p.text)
+    .join(' ');
+
+  return {
+    summaryPoints,
+    summarySentences: summaryPoints.map((p) => p.text),
+    headline,
+    tldr,
     keywords,
+    keyphrases,
+    facts,
+    actionItems,
     wordCount,
     estimatedReadMinutes,
+    pageCount: pages.length,
+    strippedBoilerplateLines: strippedCount,
+  };
+}
+
+/**
+ * Offline BM25 paragraph search ("Ask this PDF") with exact page citations.
+ */
+export function searchDocumentLocally(
+  pages: LocalPageInput[],
+  query: string,
+  topK = 5,
+): LocalSearchHit[] {
+  const queryStems = tokenizeFiltered(query).map(stemWord);
+  if (queryStems.length === 0) return [];
+
+  const { cleanedPages } = stripRepeatedBoilerplate(pages);
+  const passages: Array<{ page: number; text: string; stems: string[] }> = [];
+
+  for (const page of cleanedPages) {
+    const blocks = page.text.split(/\n{2,}/).flatMap((block) => {
+      const clean = block.replace(/\s+/g, ' ').trim();
+      if (clean.length <= 520) return clean.length >= 20 ? [clean] : [];
+      return splitSentencesSafe(clean);
+    });
+
+    for (const block of blocks) {
+      passages.push({
+        page: page.pageNumber,
+        text: block,
+        stems: tokenizeFiltered(block).map(stemWord),
+      });
+    }
+  }
+
+  if (passages.length === 0) return [];
+
+  const avgDl = passages.reduce((acc, p) => acc + p.stems.length, 0) / Math.max(1, passages.length);
+  const df = new Map<string, number>();
+  for (const qStem of new Set(queryStems)) {
+    let count = 0;
+    for (const p of passages) {
+      if (p.stems.includes(qStem)) count += 1;
+    }
+    df.set(qStem, count);
+  }
+
+  const k1 = 1.5;
+  const b = 0.75;
+  const hits: LocalSearchHit[] = [];
+
+  for (const passage of passages) {
+    const tf = new Map<string, number>();
+    for (const s of passage.stems) tf.set(s, (tf.get(s) ?? 0) + 1);
+    let score = 0;
+    for (const qStem of queryStems) {
+      const f = tf.get(qStem) ?? 0;
+      if (f === 0) continue;
+      const docF = df.get(qStem) ?? 0;
+      const idf = Math.log(1 + (passages.length - docF + 0.5) / (docF + 0.5));
+      score += (idf * (f * (k1 + 1))) / (f + k1 * (1 - b + b * (passage.stems.length / avgDl)));
+    }
+    if (score > 0) {
+      hits.push({
+        page: passage.page,
+        text: passage.text,
+        score: Number(score.toFixed(3)),
+      });
+    }
+  }
+
+  return hits.sort((a, b) => b.score - a.score).slice(0, topK);
+}
+
+/**
+ * Backwards-compatible wrapper for single-string local summarization.
+ */
+export function summarizeTextLocally(rawText: string, maxSentences = 5): LocalSummaryResult {
+  const res = summarizePagesLocally([{ pageNumber: 1, text: rawText }], { maxSentences });
+  return {
+    summarySentences: res.summarySentences,
+    keywords: res.keywords,
+    wordCount: res.wordCount,
+    estimatedReadMinutes: res.estimatedReadMinutes,
   };
 }

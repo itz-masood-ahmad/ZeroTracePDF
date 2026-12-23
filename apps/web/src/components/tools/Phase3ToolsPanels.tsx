@@ -1,8 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
-import { Camera, FileCode2, FileSpreadsheet, FileText, Sparkles } from 'lucide-react';
+import { Camera, FileCode2, FileSpreadsheet } from 'lucide-react';
 import {
   sanitizeHtmlForStaticRender,
-  summarizeTextLocally,
   type OfficeToPdfOptions,
   type PdfOutputFile,
   type PdfToPdfaOptions,
@@ -12,7 +11,7 @@ import {
   runNativeDocumentScanner,
   runNativeUrlToPdf,
 } from '../../lib/android-bridge.js';
-import { fileToPdfInput, runPdfWorkerTask, triggerLocalDownload } from '../../lib/pdf-client.js';
+import { fileToPdfInput, runPdfWorkerTask } from '../../lib/pdf-client.js';
 import {
   applyScanFilterToImageFile,
   extractPdfStructuredContent,
@@ -638,153 +637,6 @@ export function ScanToPdfPanel({ files, onComplete }: ToolPanelProps) {
         disabled={allImages.length === 0}
         actionLabel="Create Scanned PDF"
         onRun={handleBuildPdf}
-      />
-    </div>
-  );
-}
-
-interface ChromeSummarizerApi {
-  create(opts?: { length?: string; format?: string }): Promise<{
-    summarize(text: string): Promise<string>;
-    destroy?(): void;
-  }>;
-}
-
-export function AiToolsPanel({ files }: ToolPanelProps) {
-  const [sentenceCount, setSentenceCount] = useState(5);
-  const [summaryText, setSummaryText] = useState('');
-  const [keywords, setKeywords] = useState<string[]>([]);
-  const [statsLabel, setStatsLabel] = useState('');
-  const [engineUsed, setEngineUsed] = useState('');
-
-  const [busy, setBusy] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [statusMessage, setStatusMessage] = useState('');
-  const [error, setError] = useState<string | null>(null);
-
-  const handleSummarize = async () => {
-    if (!files[0]) return;
-    setError(null);
-    setSummaryText('');
-    setBusy(true);
-
-    try {
-      const input = await fileToPdfInput(files[0]);
-      const pages = await extractPdfStructuredContent(input.bytes, (p, m) => {
-        setProgress(p);
-        setStatusMessage(m);
-      });
-      const fullText = pages.map((p) => p.fullText).join('\n\n');
-      const localRes = summarizeTextLocally(fullText, sentenceCount);
-      setKeywords(localRes.keywords);
-      setStatsLabel(`${localRes.wordCount} words • ~${localRes.estimatedReadMinutes} min read`);
-
-      // Prefer Chrome Built-in On-Device Summarizer API if supported, otherwise zero-download local TextRank
-      const maybeWin = window as unknown as { Summarizer?: ChromeSummarizerApi };
-      if (maybeWin.Summarizer && fullText.length > 60) {
-        try {
-          setStatusMessage('Running Chrome Built-in On-Device AI Summarizer...');
-          const instance = await maybeWin.Summarizer.create({
-            length: 'medium',
-            format: 'markdown',
-          });
-          const aiSummary = await instance.summarize(fullText.slice(0, 12000));
-          instance.destroy?.();
-          setSummaryText(aiSummary);
-          setEngineUsed('Chrome Built-in On-Device AI');
-          setProgress(100);
-          return;
-        } catch {
-          // Fall through cleanly to local TextRank summarizer
-        }
-      }
-
-      setSummaryText(localRes.summarySentences.map((s) => `• ${s}`).join('\n\n'));
-      setEngineUsed('100% Offline Local Extractive Summarizer (Zero Network)');
-      setProgress(100);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to summarize PDF.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="space-y-5">
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-indigo-500" />
-            <h2 className="text-sm font-semibold">Local Document Summary &amp; Key Terms</h2>
-          </div>
-          <label className="flex items-center gap-2 text-xs">
-            <span>Key Points:</span>
-            <input
-              type="number"
-              min={2}
-              max={15}
-              value={sentenceCount}
-              onChange={(e) => setSentenceCount(Math.max(2, Number(e.target.value) || 5))}
-              className="w-16 rounded-lg border border-slate-300 bg-white px-2 py-1 dark:border-slate-700 dark:bg-slate-950"
-            />
-          </label>
-        </div>
-
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          Runs strictly on-device using Chrome&apos;s built-in Gemini Nano Summarizer when
-          available, or our zero-download local TF sentence scorer across all browsers.
-        </p>
-
-        {summaryText && (
-          <div className="mt-4 space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-semibold text-emerald-700 dark:text-emerald-400">
-                {engineUsed} • {statsLabel}
-              </span>
-              <button
-                type="button"
-                onClick={() =>
-                  triggerLocalDownload({
-                    name: `${files[0]?.name.replace(/\.pdf$/i, '') || 'summary'}.md`,
-                    bytes: new TextEncoder().encode(`# Summary\n\n${summaryText}\n`),
-                    mimeType: 'text/markdown',
-                  })
-                }
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1 font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
-              >
-                <FileText className="h-3.5 w-3.5" />
-                Export .md
-              </button>
-            </div>
-
-            {keywords.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                {keywords.map((kw) => (
-                  <span
-                    key={kw}
-                    className="rounded-full bg-indigo-500/10 px-2.5 py-0.5 text-[11px] font-medium text-indigo-700 dark:text-indigo-300"
-                  >
-                    #{kw}
-                  </span>
-                ))}
-              </div>
-            )}
-
-            <div className="whitespace-pre-wrap rounded-xl bg-slate-50 p-4 text-sm leading-relaxed dark:bg-slate-950">
-              {summaryText}
-            </div>
-          </div>
-        )}
-      </div>
-
-      <ActionFooter
-        busy={busy}
-        progress={progress}
-        statusMessage={statusMessage}
-        error={error}
-        disabled={files.length === 0}
-        actionLabel="Summarize PDF Locally"
-        onRun={handleSummarize}
       />
     </div>
   );

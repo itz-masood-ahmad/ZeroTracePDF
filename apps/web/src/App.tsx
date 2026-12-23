@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Layout } from './components/Layout.js';
 import { syncNativeSystemBars } from './lib/android-bridge.js';
-import { HomePage } from './pages/HomePage.js';
-import { PrivacyPage } from './pages/PrivacyPage.js';
-import { ToolPage } from './pages/ToolPage.js';
+
+const HomePage = lazy(() => import('./pages/HomePage.js').then((m) => ({ default: m.HomePage })));
+const PrivacyPage = lazy(() =>
+  import('./pages/PrivacyPage.js').then((m) => ({ default: m.PrivacyPage })),
+);
+const ToolPage = lazy(() => import('./pages/ToolPage.js').then((m) => ({ default: m.ToolPage })));
 
 const THEME_KEY = 'zerotracepdf-theme';
 
@@ -23,6 +26,15 @@ function ScrollToTop() {
     window.scrollTo({ top: 0 });
   }, [pathname]);
   return null;
+}
+
+function PageLoader() {
+  return (
+    <div className="mx-auto max-w-4xl space-y-4 py-8" aria-busy="true" aria-label="Loading">
+      <div className="h-24 animate-pulse rounded-2xl bg-slate-200/70 dark:bg-slate-800/70" />
+      <div className="h-44 animate-pulse rounded-2xl bg-slate-200/50 dark:bg-slate-800/50" />
+    </div>
+  );
 }
 
 export function App() {
@@ -69,12 +81,14 @@ export function App() {
     <HashRouter>
       <ScrollToTop />
       <Layout darkMode={darkMode} onToggleDark={toggleDark}>
-        <Routes>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/tools/:slug" element={<ToolPage />} />
-          <Route path="/privacy" element={<PrivacyPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        <Suspense fallback={<PageLoader />}>
+          <Routes>
+            <Route path="/" element={<HomePage />} />
+            <Route path="/tools/:slug" element={<ToolPage />} />
+            <Route path="/privacy" element={<PrivacyPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
       </Layout>
     </HashRouter>
   );

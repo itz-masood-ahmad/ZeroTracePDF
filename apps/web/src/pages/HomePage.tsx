@@ -12,7 +12,7 @@ import {
   Smartphone,
   Sparkles,
 } from 'lucide-react';
-import { CATEGORY_LABELS, TOOL_CATALOG, type ToolCategory } from '@zerotracepdf/pdf-core';
+import { CATEGORY_LABELS, TOOL_CATALOG, type ToolCategory } from '@zerotracepdf/pdf-core/catalog';
 import {
   checkNativeForUpdates,
   getNativeAppVersion,
@@ -72,7 +72,7 @@ export function HomePage() {
     } catch {
       setUpdateResult({
         status: 'error',
-        currentVersion: appVersion ?? '0.2.0',
+        currentVersion: appVersion ?? '0.5.0',
         releaseUrl: 'https://github.com/itz-masood-ahmad/ZeroTracePDF/releases',
         message: 'Could not check for updates. Check your internet connection.',
       });

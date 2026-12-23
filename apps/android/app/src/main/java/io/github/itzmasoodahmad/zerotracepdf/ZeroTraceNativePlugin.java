@@ -53,6 +53,113 @@ public class ZeroTraceNativePlugin extends Plugin {
         "https://api.github.com/repos/itz-masood-ahmad/ZeroTracePDF/releases/latest";
     private static final String RELEASES_LIST_URL =
         "https://api.github.com/repos/itz-masood-ahmad/ZeroTracePDF/releases?per_page=10";
+    private static final String MODEL_DIR_NAME = "local-models";
+    private static final String MODEL_FILE_NAME = "summarizer-q8.onnx";
+
+    /**
+     * Checks whether the optional local summarization model file is stored privately on device.
+     */
+    @PluginMethod
+    public void getLocalModelStatus(PluginCall call) {
+        Activity activity = getActivity();
+        if (activity == null) {
+            call.reject("Activity unavailable.");
+            return;
+        }
+        File modelFile = new File(new File(activity.getFilesDir(), MODEL_DIR_NAME), MODEL_FILE_NAME);
+        JSObject ret = new JSObject();
+        ret.put("downloaded", modelFile.exists() && modelFile.length() > 0);
+        ret.put("sizeBytes", modelFile.exists() ? modelFile.length() : 0L);
+        call.resolve(ret);
+    }
+
+    /**
+     * Downloads the optional read-only quantized model file strictly on user click into app-private storage.
+     */
+    @PluginMethod
+    public void downloadLocalModel(PluginCall call) {
+        String rawUrl = call.getString("url", "");
+        if (rawUrl == null || !rawUrl.startsWith("https://huggingface.co/")) {
+            call.reject("Only pinned Hugging Face HTTPS model URLs are allowed.");
+            return;
+        }
+        Activity activity = getActivity();
+        if (activity == null) {
+            call.reject("Activity unavailable.");
+            return;
+        }
+
+        new Thread(() -> {
+            File modelDir = new File(activity.getFilesDir(), MODEL_DIR_NAME);
+            if (!modelDir.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                modelDir.mkdirs();
+            }
+            File tempFile = new File(modelDir, MODEL_FILE_NAME + ".part");
+            File targetFile = new File(modelDir, MODEL_FILE_NAME);
+            HttpURLConnection conn = null;
+            try {
+                conn = (HttpURLConnection) new URL(rawUrl).openConnection();
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(30000);
+                conn.setInstanceFollowRedirects(true);
+                int code = conn.getResponseCode();
+                if (code < 200 || code >= 300) {
+                    call.reject("Download failed with HTTP " + code + ".");
+                    return;
+                }
+                try (InputStream in = conn.getInputStream();
+                     FileOutputStream out = new FileOutputStream(tempFile)) {
+                    byte[] buf = new byte[16384];
+                    int n;
+                    while ((n = in.read(buf)) != -1) {
+                        out.write(buf, 0, n);
+                    }
+                }
+                if (targetFile.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    targetFile.delete();
+                }
+                if (!tempFile.renameTo(targetFile)) {
+                    call.reject("Unable to finalize downloaded model file.");
+                    return;
+                }
+                JSObject ret = new JSObject();
+                ret.put("downloaded", true);
+                ret.put("sizeBytes", targetFile.length());
+                call.resolve(ret);
+            } catch (Exception ex) {
+                if (tempFile.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    tempFile.delete();
+                }
+                call.reject("Model download failed: " + ex.getMessage());
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }).start();
+    }
+
+    /**
+     * Deletes any cached optional local model files from app-private storage.
+     */
+    @PluginMethod
+    public void deleteLocalModel(PluginCall call) {
+        Activity activity = getActivity();
+        if (activity == null) {
+            call.reject("Activity unavailable.");
+            return;
+        }
+        File modelDir = new File(activity.getFilesDir(), MODEL_DIR_NAME);
+        if (modelDir.exists()) {
+            deleteRecursive(modelDir);
+        }
+        JSObject ret = new JSObject();
+        ret.put("deleted", true);
+        call.resolve(ret);
+    }
+
     private static final String RELEASES_WEB_URL =
         "https://github.com/itz-masood-ahmad/ZeroTracePDF/releases";
 

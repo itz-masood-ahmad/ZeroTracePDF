@@ -29,7 +29,7 @@ import {
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
-import type { ToolCategory } from '@zerotracepdf/pdf-core';
+import type { ToolCategory } from '@zerotracepdf/pdf-core/catalog';
 
 const TOOL_ICON_MAP: Record<string, LucideIcon> = {
   'merge-pdf': Files,
