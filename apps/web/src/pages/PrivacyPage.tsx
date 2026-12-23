@@ -21,7 +21,7 @@ export function PrivacyPage() {
           </h1>
         </div>
         <p className="mt-3 text-sm leading-relaxed text-slate-700 dark:text-slate-300">
-          Unlike traditional PDF websites, ZeroTracePDF has <strong>no backend server</strong> and{' '}
+          Unlike traditional PDF websites, Zero Trace PDF has <strong>no backend server</strong> and{' '}
           <strong>no database</strong>. It runs entirely as static files on GitHub Pages and inside
           sandboxed Web Workers or native Android memory.
         </p>

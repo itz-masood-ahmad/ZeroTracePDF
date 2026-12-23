@@ -4,11 +4,17 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.print.PrintAttributes;
 import android.print.PrintManager;
 import android.provider.MediaStore;
 import android.util.Base64;
+import android.view.View;
+import android.view.Window;
 import android.view.WindowManager;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -16,6 +22,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import androidx.activity.result.ActivityResult;
 import androidx.core.content.FileProvider;
+import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -23,16 +30,203 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 @CapacitorPlugin(name = "ZeroTraceNative")
 public class ZeroTraceNativePlugin extends Plugin {
 
+    private static final String RELEASES_LATEST_URL =
+        "https://api.github.com/repos/itz-masood-ahmad/ZeroTracePDF/releases/latest";
+    private static final String RELEASES_LIST_URL =
+        "https://api.github.com/repos/itz-masood-ahmad/ZeroTracePDF/releases?per_page=10";
+    private static final String RELEASES_WEB_URL =
+        "https://github.com/itz-masood-ahmad/ZeroTracePDF/releases";
+
     private File pendingCaptureFile;
+
+    /**
+     * Returns the installed Android app versionName and versionCode.
+     */
+    @PluginMethod
+    public void getAppVersion(PluginCall call) {
+        Activity activity = getActivity();
+        if (activity == null) {
+            call.reject("Activity unavailable.");
+            return;
+        }
+        try {
+            PackageInfo info = getPackageInfoCompat(activity);
+            long versionCode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                ? info.getLongVersionCode()
+                : info.versionCode;
+            JSObject ret = new JSObject();
+            ret.put("versionName", info.versionName != null ? info.versionName : "0.0.0");
+            ret.put("versionCode", versionCode);
+            call.resolve(ret);
+        } catch (Exception ex) {
+            call.reject("Unable to read app version: " + ex.getMessage());
+        }
+    }
+
+    /**
+     * Checks GitHub Releases strictly when requested by the user (never runs automatically on launch).
+     * Runs natively outside WebView so WebView CSP stays locked down to zero outbound requests.
+     */
+    @PluginMethod
+    public void checkForUpdates(PluginCall call) {
+        Activity activity = getActivity();
+        if (activity == null) {
+            call.reject("Activity unavailable.");
+            return;
+        }
+        String currentVersion;
+        try {
+            PackageInfo info = getPackageInfoCompat(activity);
+            currentVersion = info.versionName != null ? info.versionName : "0.0.0";
+        } catch (Exception ex) {
+            currentVersion = "0.0.0";
+        }
+        final String installedVersion = currentVersion;
+
+        new Thread(() -> {
+            JSObject ret = new JSObject();
+            ret.put("currentVersion", installedVersion);
+            ret.put("releaseUrl", RELEASES_WEB_URL);
+
+            try {
+                HttpResult latestRes = fetchJson(RELEASES_LATEST_URL);
+                JSONObject releaseJson = null;
+
+                if (latestRes.statusCode >= 200 && latestRes.statusCode < 300) {
+                    releaseJson = new JSONObject(latestRes.body);
+                } else if (latestRes.statusCode == 404) {
+                    HttpResult listRes = fetchJson(RELEASES_LIST_URL);
+                    if (listRes.statusCode >= 200 && listRes.statusCode < 300) {
+                        JSONArray list = new JSONArray(listRes.body);
+                        for (int i = 0; i < list.length(); i++) {
+                            JSONObject item = list.optJSONObject(i);
+                            if (item == null || item.optBoolean("draft", false)) continue;
+                            releaseJson = item;
+                            if (!"android-latest".equalsIgnoreCase(item.optString("tag_name", ""))) {
+                                break;
+                            }
+                        }
+                    }
+                } else {
+                    ret.put("status", "error");
+                    ret.put("message", "GitHub returned HTTP " + latestRes.statusCode + ".");
+                    call.resolve(ret);
+                    return;
+                }
+
+                if (releaseJson == null) {
+                    ret.put("status", "up-to-date");
+                    ret.put("latestVersion", installedVersion);
+                    ret.put("message", "No published updates found.");
+                    call.resolve(ret);
+                    return;
+                }
+
+                String tagName = releaseJson.optString("tag_name", "");
+                String releaseName = releaseJson.optString("name", tagName);
+                String htmlUrl = releaseJson.optString("html_url", RELEASES_WEB_URL);
+                String publishedAt = releaseJson.optString("published_at", "");
+
+                ret.put("latestVersion", tagName);
+                ret.put("releaseName", releaseName);
+                ret.put("releaseUrl", htmlUrl);
+                ret.put("publishedAt", publishedAt);
+
+                if (isRemoteVersionNewer(installedVersion, tagName)) {
+                    ret.put("status", "update-available");
+                    ret.put("message", "Version " + tagName + " is available.");
+                } else if ("android-latest".equalsIgnoreCase(tagName)) {
+                    ret.put("status", "up-to-date");
+                    ret.put(
+                        "message",
+                        "You are on v" + installedVersion + ". Check releases for preview builds."
+                    );
+                } else {
+                    ret.put("status", "up-to-date");
+                    ret.put("message", "You are up to date (v" + installedVersion + ").");
+                }
+                call.resolve(ret);
+            } catch (Exception ex) {
+                ret.put("status", "error");
+                ret.put("message", "Could not check for updates. Check your internet connection.");
+                call.resolve(ret);
+            }
+        }).start();
+    }
+
+    /**
+     * Opens an HTTPS URL in the user's external Android browser.
+     */
+    @PluginMethod
+    public void openExternalUrl(PluginCall call) {
+        String rawUrl = call.getString("url", "");
+        if (rawUrl == null || !rawUrl.startsWith("https://")) {
+            call.reject("Only https:// URLs are allowed.");
+            return;
+        }
+        Activity activity = getActivity();
+        if (activity == null) {
+            call.reject("Activity unavailable.");
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            try {
+                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(rawUrl));
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                activity.startActivity(intent);
+                JSObject ret = new JSObject();
+                ret.put("opened", true);
+                call.resolve(ret);
+            } catch (Exception ex) {
+                call.reject("Unable to open browser: " + ex.getMessage());
+            }
+        });
+    }
+
+    /**
+     * Syncs Android system bar background and icon contrast with the app's light/dark theme.
+     */
+    @PluginMethod
+    public void setSystemBarTheme(PluginCall call) {
+        boolean dark = Boolean.TRUE.equals(call.getBoolean("dark", false));
+        Activity activity = getActivity();
+        if (activity == null) {
+            call.reject("Activity unavailable.");
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            Window window = activity.getWindow();
+            View contentView = activity.findViewById(android.R.id.content);
+            int bgColor = Color.parseColor(dark ? "#020617" : "#f8fafc");
+            if (contentView != null) {
+                contentView.setBackgroundColor(bgColor);
+            }
+            WindowInsetsControllerCompat controller =
+                new WindowInsetsControllerCompat(window, window.getDecorView());
+            controller.setAppearanceLightStatusBars(!dark);
+            controller.setAppearanceLightNavigationBars(!dark);
+            JSObject ret = new JSObject();
+            ret.put("dark", dark);
+            call.resolve(ret);
+        });
+    }
 
     /**
      * Toggles Android FLAG_SECURE so sensitive PDF screens cannot be captured in screenshots or task previews.
@@ -231,6 +425,92 @@ public class ZeroTraceNativePlugin extends Plugin {
             call.resolve(ret);
         } catch (Exception ex) {
             call.reject("Unable to launch Android intent: " + ex.getMessage());
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private static PackageInfo getPackageInfoCompat(Activity activity)
+        throws PackageManager.NameNotFoundException {
+        PackageManager pm = activity.getPackageManager();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            return pm.getPackageInfo(
+                activity.getPackageName(),
+                PackageManager.PackageInfoFlags.of(0)
+            );
+        }
+        return pm.getPackageInfo(activity.getPackageName(), 0);
+    }
+
+    private static HttpResult fetchJson(String urlString) throws IOException {
+        HttpURLConnection conn = (HttpURLConnection) new URL(urlString).openConnection();
+        conn.setRequestMethod("GET");
+        conn.setConnectTimeout(8000);
+        conn.setReadTimeout(8000);
+        conn.setRequestProperty("Accept", "application/vnd.github+json");
+        conn.setRequestProperty("User-Agent", "ZeroTracePDF-Android");
+        conn.setInstanceFollowRedirects(true);
+        try {
+            int code = conn.getResponseCode();
+            InputStream stream = code >= 200 && code < 400
+                ? conn.getInputStream()
+                : conn.getErrorStream();
+            String body = stream != null ? readStreamToString(stream) : "";
+            return new HttpResult(code, body);
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    private static String readStreamToString(InputStream stream) throws IOException {
+        try (BufferedReader reader = new BufferedReader(
+            new InputStreamReader(stream, StandardCharsets.UTF_8)
+        )) {
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) {
+                sb.append(line).append('\n');
+            }
+            return sb.toString();
+        }
+    }
+
+    private static boolean isRemoteVersionNewer(String installed, String remoteTag) {
+        int[] current = parseSemver(installed);
+        int[] remote = parseSemver(remoteTag);
+        if (current == null || remote == null) return false;
+        for (int i = 0; i < 3; i++) {
+            if (remote[i] != current[i]) return remote[i] > current[i];
+        }
+        return false;
+    }
+
+    private static int[] parseSemver(String raw) {
+        if (raw == null) return null;
+        String cleaned = raw.trim();
+        if (cleaned.startsWith("v") || cleaned.startsWith("V")) {
+            cleaned = cleaned.substring(1);
+        }
+        int dash = cleaned.indexOf('-');
+        if (dash >= 0) cleaned = cleaned.substring(0, dash);
+        String[] parts = cleaned.split("\\.");
+        if (parts.length < 2) return null;
+        try {
+            int major = Integer.parseInt(parts[0]);
+            int minor = Integer.parseInt(parts[1]);
+            int patch = parts.length >= 3 ? Integer.parseInt(parts[2]) : 0;
+            return new int[] { major, minor, patch };
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    private static final class HttpResult {
+        final int statusCode;
+        final String body;
+
+        HttpResult(int statusCode, String body) {
+            this.statusCode = statusCode;
+            this.body = body;
         }
     }
 

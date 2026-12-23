@@ -245,10 +245,10 @@ export function WorkflowToolPanel({ files, onComplete }: ToolPanelProps) {
             {steps.map((step, idx) => (
               <li
                 key={step.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950"
+                className="flex flex-col gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3 dark:border-slate-800 dark:bg-slate-950"
               >
-                <div className="flex flex-wrap items-center gap-3">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-rose-600 text-xs font-bold text-white">
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5 sm:gap-3">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-rose-600 text-xs font-bold text-white">
                     {idx + 1}
                   </span>
                   <span className="text-xs font-semibold">{step.label}</span>
@@ -262,7 +262,7 @@ export function WorkflowToolPanel({ files, onComplete }: ToolPanelProps) {
                           options: { angle: Number(e.target.value) as 90 | 180 | 270 },
                         }))
                       }
-                      className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900"
+                      className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"
                     >
                       <option value={90}>90°</option>
                       <option value={180}>180°</option>
@@ -280,7 +280,7 @@ export function WorkflowToolPanel({ files, onComplete }: ToolPanelProps) {
                           options: { ...step.options, text: e.target.value },
                         }))
                       }
-                      className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:w-auto dark:border-slate-700 dark:bg-slate-900"
                     />
                   )}
 
@@ -299,7 +299,7 @@ export function WorkflowToolPanel({ files, onComplete }: ToolPanelProps) {
                           },
                         }))
                       }
-                      className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:w-auto dark:border-slate-700 dark:bg-slate-900"
                     />
                   )}
 
@@ -314,12 +314,12 @@ export function WorkflowToolPanel({ files, onComplete }: ToolPanelProps) {
                           options: { password: e.target.value || undefined },
                         }))
                       }
-                      className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:w-auto dark:border-slate-700 dark:bg-slate-900"
                     />
                   )}
                 </div>
 
-                <div className="flex items-center gap-1">
+                <div className="flex shrink-0 items-center justify-end gap-1 border-t border-slate-200/70 pt-2 sm:border-t-0 sm:pt-0 dark:border-slate-800">
                   <button
                     type="button"
                     onClick={() => moveStep(idx, -1)}

@@ -69,20 +69,20 @@ export default defineConfig(() => {
         registerType: 'autoUpdate',
         injectRegister: 'auto',
         manifest: {
-          name: 'ZeroTracePDF — Zero-Data PDF Suite',
-          short_name: 'ZeroTracePDF',
+          name: 'Zero Trace PDF — Zero-Data PDF Suite',
+          short_name: 'Zero Trace PDF',
           description:
             '100% client-side, zero-database PDF toolkit: Lock, Unlock, Merge, Split, Compress, OCR, Edit, Redact, Sign, and Convert locally.',
-          theme_color: '#dc2626',
-          background_color: '#0b1120',
+          theme_color: '#020617',
+          background_color: '#020617',
           display: 'standalone',
           start_url: '.',
           scope: '.',
           icons: [
             {
-              src: 'icon.svg',
-              sizes: 'any',
-              type: 'image/svg+xml',
+              src: 'app-icon.png',
+              sizes: '192x192',
+              type: 'image/png',
               purpose: 'any maskable',
             },
           ],
@@ -94,7 +94,7 @@ export default defineConfig(() => {
       }),
     ],
     optimizeDeps: {
-      exclude: ['@neslinesli93/qpdf-wasm'],
+      include: ['@neslinesli93/qpdf-wasm'],
     },
     worker: {
       format: 'es' as const,

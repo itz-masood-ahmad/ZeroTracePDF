@@ -1,6 +1,25 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
+export interface AppVersionInfo {
+  versionName: string;
+  versionCode: number;
+}
+
+export interface AppUpdateCheckResult {
+  status: 'up-to-date' | 'update-available' | 'error';
+  currentVersion: string;
+  latestVersion?: string;
+  releaseName?: string;
+  releaseUrl: string;
+  publishedAt?: string;
+  message: string;
+}
+
 export interface ZeroTraceNativePlugin {
+  getAppVersion(): Promise<AppVersionInfo>;
+  checkForUpdates(): Promise<AppUpdateCheckResult>;
+  openExternalUrl(options: { url: string }): Promise<{ opened: boolean }>;
+  setSystemBarTheme(options: { dark: boolean }): Promise<{ dark: boolean }>;
   scanDocument(): Promise<{ imagesBase64: string[] }>;
   printLiveUrlToPdf(options: { url: string }): Promise<{ started: boolean }>;
   setSecureScreen(options: { enabled: boolean }): Promise<{ enabled: boolean }>;
@@ -20,6 +39,31 @@ const ZeroTraceNative = registerPlugin<ZeroTraceNativePlugin>('ZeroTraceNative')
 
 export function isNativeAndroidApp(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+}
+
+export async function getNativeAppVersion(): Promise<AppVersionInfo | null> {
+  if (!isNativeAndroidApp()) return null;
+  return ZeroTraceNative.getAppVersion();
+}
+
+export async function checkNativeForUpdates(): Promise<AppUpdateCheckResult | null> {
+  if (!isNativeAndroidApp()) return null;
+  return ZeroTraceNative.checkForUpdates();
+}
+
+export async function openNativeExternalUrl(url: string): Promise<boolean> {
+  if (!isNativeAndroidApp()) return false;
+  const res = await ZeroTraceNative.openExternalUrl({ url });
+  return res.opened;
+}
+
+export async function syncNativeSystemBars(dark: boolean): Promise<void> {
+  if (!isNativeAndroidApp()) return;
+  try {
+    await ZeroTraceNative.setSystemBarTheme({ dark });
+  } catch {
+    // Ignore on web or older bridges without system bar helper.
+  }
 }
 
 export async function runNativeDocumentScanner(): Promise<File[] | null> {
