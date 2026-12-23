@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  applyNativeLauncherIconNow,
   checkNativeForUpdates,
   getNativeAppVersion,
   getNativeLauncherIcon,
@@ -82,6 +83,7 @@ export function Layout({ darkMode, onToggleDark, children }: LayoutProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [appVersion, setAppVersion] = useState<string | null>(null);
   const [launcherIcon, setLauncherIcon] = useState<LauncherIconMode>('auto');
+  const [pendingIconRestart, setPendingIconRestart] = useState(false);
   const [iconNotice, setIconNotice] = useState<string | null>(null);
   const [checkingUpdates, setCheckingUpdates] = useState(false);
   const [updateResult, setUpdateResult] = useState<AppUpdateCheckResult | null>(null);
@@ -94,8 +96,11 @@ export function Layout({ darkMode, onToggleDark, children }: LayoutProps) {
       })
       .catch(() => {});
     void getNativeLauncherIcon()
-      .then((icon) => {
-        if (icon) setLauncherIcon(icon);
+      .then((state) => {
+        if (state) {
+          setLauncherIcon(state.icon);
+          setPendingIconRestart(state.pendingRestart);
+        }
       })
       .catch(() => {});
   }, [onAndroid]);
@@ -103,14 +108,33 @@ export function Layout({ darkMode, onToggleDark, children }: LayoutProps) {
   const handleSetLauncherIcon = async (next: LauncherIconMode) => {
     setIconNotice(null);
     try {
-      const applied = await setNativeLauncherIcon(next);
-      if (applied) {
-        setLauncherIcon(applied);
-        const label = applied === 'auto' ? 'Auto (Theme)' : applied === 'light' ? 'Light' : 'Dark';
-        setIconNotice(`App icon set to ${label}. Your launcher may take a few seconds to refresh.`);
+      const state = await setNativeLauncherIcon(next);
+      if (state) {
+        setLauncherIcon(state.icon);
+        setPendingIconRestart(state.pendingRestart);
+        const label =
+          state.icon === 'auto' ? 'Auto (Theme)' : state.icon === 'light' ? 'Light' : 'Dark';
+        setIconNotice(
+          state.pendingRestart
+            ? `${label} icon saved — it will apply after you close the app.`
+            : `${label} icon is already active.`,
+        );
       }
     } catch {
       setIconNotice('Unable to change the launcher icon on this device.');
+    }
+  };
+
+  const handleApplyIconNow = async () => {
+    try {
+      const res = await applyNativeLauncherIconNow();
+      if (res) {
+        setLauncherIcon(res.icon);
+        setPendingIconRestart(false);
+        setIconNotice('Applying new icon now. Your launcher may briefly refresh.');
+      }
+    } catch {
+      setIconNotice('Unable to apply the launcher icon right now.');
     }
   };
 
@@ -462,16 +486,27 @@ export function Layout({ darkMode, onToggleDark, children }: LayoutProps) {
                     ))}
                   </div>
                   <p className="mt-2 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-                    Auto adapts to phone dark mode &amp; Material You themes. Manual icon swaps
-                    update in the background and may briefly flicker.
+                    Auto adapts to phone dark mode &amp; Material You themes. Chosen icons apply
+                    after you close the app so nothing reloads unexpectedly.
                   </p>
-                  {iconNotice && (
-                    <p
+                  {(iconNotice || pendingIconRestart) && (
+                    <div
                       role="status"
-                      className="mt-1.5 text-[11px] font-medium text-sky-700 dark:text-sky-300"
+                      className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-2.5 py-2 text-[11px] text-sky-800 dark:text-sky-200"
                     >
-                      {iconNotice}
-                    </p>
+                      <span className="font-medium">
+                        {iconNotice ?? 'New icon saved — it will apply after you close the app.'}
+                      </span>
+                      {pendingIconRestart && (
+                        <button
+                          type="button"
+                          onClick={() => void handleApplyIconNow()}
+                          className="shrink-0 rounded-md bg-sky-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-sky-700"
+                        >
+                          Apply Now
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
               )}

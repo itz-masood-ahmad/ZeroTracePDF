@@ -50,4 +50,12 @@ public class MainActivity extends BridgeActivity {
             }
         });
     }
+
+    @Override
+    public void onStop() {
+        super.onStop();
+        if (!isChangingConfigurations()) {
+            ZeroTraceNativePlugin.applyPendingLauncherIcon(this);
+        }
+    }
 }
