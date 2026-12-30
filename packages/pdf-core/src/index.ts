@@ -15,6 +15,7 @@ export * from './tools/compare.js';
 export * from './tools/conversions.js';
 export * from './tools/advanced.js';
 export * from './tools/ai-local.js';
+export * from './tools/model-catalog.js';
 export * from './tools/workflow.js';
 export * from './workers/worker-client.js';
 export type { PdfWorkerApi } from './workers/pdf.worker.js';
