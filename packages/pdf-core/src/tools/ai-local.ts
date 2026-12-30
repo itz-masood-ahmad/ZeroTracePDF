@@ -294,6 +294,14 @@ function tokenizeFiltered(text: string): string[] {
   return tokenize(text).filter((w) => !STOP_WORDS.has(w));
 }
 
+function splitLinesAndColumns(text: string): string[] {
+  return text
+    .split('\n')
+    .flatMap((line) => line.split('|'))
+    .map((segment) => segment.trim())
+    .filter(Boolean);
+}
+
 /**
  * Splits text into sentences without breaking on abbreviations or decimals,
  * falling back cleanly to line/column segments on unpunctuated forms, invoices, and tables.
@@ -314,13 +322,7 @@ export function splitSentencesSafe(rawText: string): string[] {
 
   for (const block of blocks) {
     // Expand wide column cells into separate semantic segments when formatted as `col1 | col2`.
-    const colSegments = block.includes(' | ')
-      ? block
-          .split(/\n/)
-          .flatMap((line) => line.split(/\s*\|\s*/))
-          .map((s) => s.trim())
-          .filter(Boolean)
-      : [block];
+    const colSegments = block.includes(' | ') ? splitLinesAndColumns(block) : [block];
 
     for (const seg of colSegments) {
       const bySentence = seg.split(/(?<=[.!?])\s+/);
@@ -430,7 +432,7 @@ function cosineSimilarity(a: Map<string, number>, b: Map<string, number>): numbe
 function extractKeyphrases(text: string, limit = 8): string[] {
   const counts = new Map<string, number>();
   // Split at column/newline boundaries first so unrelated columns never form artificial bigrams.
-  const units = text.split(/\n+|\s*\|\s*/).flatMap((u) => {
+  const units = splitLinesAndColumns(text).flatMap((u) => {
     const sentences = splitSentencesSafe(u);
     return sentences.length > 0 ? sentences : [u];
   });
@@ -479,29 +481,30 @@ function extractStructuredFacts(text: string): LocalStructuredFacts {
       max,
     );
 
+  const normalized = text.replace(/\s+/g, ' ');
   const dateRegex =
     /\b(?:\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\s+\d{1,2},?\s+\d{2,4}|\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\s+\d{2,4})\b/gi;
   const symbolAmountRegex =
     /(?:[$€£₹¥]\s?\d[\d,]*(?:\.\d{1,2})?(?:\s?(?:million|billion|thousand|M|B|K))?|\b\d[\d,]*(?:\.\d{1,2})?\s?(?:USD|EUR|GBP|INR|%))/gi;
   const labeledAmountRegex =
-    /\b(Grand\s+Total|Total\s+Taxable\s+Value|Taxable\s+Value|Total\s+Tax|Sub\s+Total|Total\s+Amount|Net\s+Payable|Amount\s+Due|Balance\s+Due|Total\s+Value|Amount\s+Paid|Budget|Price|Total)\s*[:=]?\s*(?:[$€£₹¥]\s*)?(\d[\d,]*\.\d{2})\b/gi;
+    /\b(Grand Total|Total Taxable Value|Taxable Value|Total Tax|Sub Total|Total Amount|Net Payable|Amount Due|Balance Due|Total Value|Amount Paid|Budget|Price|Total)(?:: |= |:| )(?:[$€£₹¥] ?)?(\d[\d,]*\.\d{2})\b/gi;
   const emailRegex = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
   const linkRegex = /\bhttps?:\/\/[^\s)>"']+/gi;
 
   const amountsList: string[] = [];
   let lm: RegExpExecArray | null;
-  while ((lm = labeledAmountRegex.exec(text)) !== null) {
-    const label = lm[1]!.replace(/\s+/g, ' ').trim();
+  while ((lm = labeledAmountRegex.exec(normalized)) !== null) {
+    const label = lm[1]!.trim();
     const num = lm[2]!.trim();
     amountsList.push(`${label}: ${num}`);
   }
-  amountsList.push(...(text.match(symbolAmountRegex) ?? []));
+  amountsList.push(...(normalized.match(symbolAmountRegex) ?? []));
 
   return {
-    dates: unique(text.match(dateRegex) ?? []),
+    dates: unique(normalized.match(dateRegex) ?? []),
     amounts: unique(amountsList),
-    emails: unique(text.match(emailRegex) ?? []),
-    links: unique(text.match(linkRegex) ?? []),
+    emails: unique(normalized.match(emailRegex) ?? []),
+    links: unique(normalized.match(linkRegex) ?? []),
   };
 }
 
@@ -510,7 +513,7 @@ function extractKeyFieldsFromPages(pages: LocalPageInput[]): LocalKeyField[] {
   const seen = new Set<string>();
   // Split at line & column boundaries so unrelated adjacent boxes never merge into one field.
   for (const page of pages) {
-    const cells = page.text.split(/\n+|\s*\|\s*/);
+    const cells = splitLinesAndColumns(page.text);
     for (const rawCell of cells) {
       const cell = rawCell.replace(/\s+/g, ' ').trim();
       if (!cell || cell.length > 140) continue;
@@ -663,14 +666,12 @@ function buildStructuredSummaryPoints(
   // 5. Line items / tabular entries (rows starting with numeric index + code/text + amount)
   const itemRows: Array<{ text: string; page: number }> = [];
   for (const page of pages) {
-    for (const rawLine of page.text.split(/\n+/)) {
-      const cleanLine = rawLine
-        .replace(/\s*\|\s*/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
+    for (const rawLine of page.text.split('\n')) {
+      const cleanLine = rawLine.split('|').join(' ').replace(/\s+/g, ' ').trim();
       if (
-        /^\d{1,3}\s+[A-Z0-9-]{3,}.*\d[\d,]*\.\d{2}\b/.test(cleanLine) &&
-        cleanLine.length <= 180
+        cleanLine.length <= 180 &&
+        /^\d{1,3}\s+[A-Z0-9-]{3,}/.test(cleanLine) &&
+        /\d[\d,]*\.\d{2}\b/.test(cleanLine)
       ) {
         itemRows.push({ text: cleanLine, page: page.pageNumber });
       }
@@ -1066,8 +1067,8 @@ export function searchDocumentLocally(
         return clean.length >= 16 ? [clean] : [];
       }
       const lineParts = block
-        .split(/\n+/)
-        .flatMap((l) => (l.includes(' | ') ? l.split(/\s*\|\s*/) : [l]))
+        .split('\n')
+        .flatMap((l) => (l.includes(' | ') ? l.split('|') : [l]))
         .map((s) => s.replace(/\s+/g, ' ').trim())
         .filter((s) => s.length >= 12);
       if (lineParts.length >= 2) return lineParts;

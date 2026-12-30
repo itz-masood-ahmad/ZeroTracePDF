@@ -486,7 +486,9 @@ export async function deleteLocalModel(modelId?: LocalModelId): Promise<void> {
 
 function splitTextIntoSeq2SeqWindows(text: string, maxChars: number): string[] {
   const compact = text
-    .replace(/\s*\|\s*/g, '; ')
+    .split('|')
+    .map((segment) => segment.trim())
+    .join('; ')
     .replace(/[ \t]+/g, ' ')
     .trim();
   if (compact.length <= maxChars) return [compact];
@@ -687,7 +689,13 @@ export async function runLocalModelQuestion(
   try {
     const context = passages
       .slice(0, 4)
-      .map((p) => `[Page ${p.page}] ${p.text.replace(/\s*\|\s*/g, '; ')}`)
+      .map(
+        (p) =>
+          `[Page ${p.page}] ${p.text
+            .split('|')
+            .map((segment) => segment.trim())
+            .join('; ')}`,
+      )
       .join(' ')
       .slice(0, spec.maxPromptChars - 160);
 
