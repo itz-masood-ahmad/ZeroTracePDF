@@ -158,6 +158,54 @@ const STOP_WORDS = new Set([
   'net',
 ]);
 
+const NUMBER_NOISE_WORDS = new Set([
+  'zero',
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'nine',
+  'ten',
+  'eleven',
+  'twelve',
+  'thirteen',
+  'fourteen',
+  'fifteen',
+  'sixteen',
+  'seventeen',
+  'eighteen',
+  'nineteen',
+  'twenty',
+  'thirty',
+  'forty',
+  'fifty',
+  'sixty',
+  'seventy',
+  'eighty',
+  'ninety',
+  'hundred',
+  'thousand',
+  'lakh',
+  'crore',
+  'million',
+  'billion',
+]);
+
+const FIELD_NOISE_WORDS = new Set([
+  'amt',
+  'sr',
+  'words',
+  'yes',
+  'no',
+  'page',
+  'original',
+  'recipient',
+]);
+
 const ABBREVIATIONS =
   /\b(Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|Mt|Inc|Ltd|Co|Corp|LLC|vs|etc|e\.g|i\.e|Fig|Figs|Eq|Sec|Vol|No|Ch|pp|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\./gi;
 
@@ -179,6 +227,12 @@ export interface LocalStructuredFacts {
   links: string[];
 }
 
+export interface LocalKeyField {
+  label: string;
+  value: string;
+  page: number;
+}
+
 export interface LocalDocumentAnalysis {
   summaryPoints: LocalSummaryPoint[];
   summarySentences: string[];
@@ -188,6 +242,9 @@ export interface LocalDocumentAnalysis {
   keyphrases: string[];
   facts: LocalStructuredFacts;
   actionItems: Array<{ text: string; page: number }>;
+  documentType?: 'structured' | 'mixed' | 'prose';
+  documentLabel?: string;
+  keyFields?: LocalKeyField[];
   wordCount: number;
   estimatedReadMinutes: number;
   pageCount: number;
@@ -238,7 +295,8 @@ function tokenizeFiltered(text: string): string[] {
 }
 
 /**
- * Splits text into sentences without breaking on common abbreviations or decimal numbers.
+ * Splits text into sentences without breaking on abbreviations or decimals,
+ * falling back cleanly to line/column segments on unpunctuated forms, invoices, and tables.
  */
 export function splitSentencesSafe(rawText: string): string[] {
   const placeholder = '\u0001';
@@ -248,16 +306,60 @@ export function splitSentencesSafe(rawText: string): string[] {
     .replace(/(\d)\.(\d)/g, `$1${placeholder}$2`)
     .replace(/([A-Z])\.([A-Z])\./g, `$1${placeholder}$2${placeholder}`);
 
-  return protectedText
-    .split(/(?<=[.!?])\s+|\n{2,}/)
-    .map((segment) =>
-      segment
-        .replaceAll(placeholder, '.')
-        .replace(/\s+/g, ' ')
-        .replace(/^[\s•\-*–—]+/, '')
-        .trim(),
-    )
-    .filter((s) => s.length >= 24 && /[a-zA-Z]{2,}/.test(s));
+  const results: string[] = [];
+  const blocks = protectedText
+    .split(/\n{2,}/)
+    .map((b) => b.trim())
+    .filter(Boolean);
+
+  for (const block of blocks) {
+    // Expand wide column cells into separate semantic segments when formatted as `col1 | col2`.
+    const colSegments = block.includes(' | ')
+      ? block
+          .split(/\n/)
+          .flatMap((line) => line.split(/\s*\|\s*/))
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : [block];
+
+    for (const seg of colSegments) {
+      const bySentence = seg.split(/(?<=[.!?])\s+/);
+      for (const candidate of bySentence) {
+        const restored = candidate.replaceAll(placeholder, '.').trim();
+        if (!restored) continue;
+
+        const hasSubLines = restored.includes('\n');
+        const endsWithPunct = /[.!?]$/.test(restored);
+        const colonLines = restored
+          .split('\n')
+          .filter((l) => /^[^:]{1,40}:\s+\S/.test(l.trim())).length;
+
+        // If a multi-line block lacks terminal punctuation or has multiple Key:Value rows,
+        // split line-by-line instead of concatenating an entire form/table into one blob.
+        if (hasSubLines && (!endsWithPunct || restored.length > 180 || colonLines >= 2)) {
+          for (const line of restored.split('\n')) {
+            const clean = line
+              .replace(/\s+/g, ' ')
+              .replace(/^[\s•\-*–—]+/, '')
+              .trim();
+            if (clean.length >= 24 && /[a-zA-Z]{2,}/.test(clean)) {
+              results.push(clean);
+            }
+          }
+        } else {
+          const clean = restored
+            .replace(/\s+/g, ' ')
+            .replace(/^[\s•\-*–—]+/, '')
+            .trim();
+          if (clean.length >= 24 && /[a-zA-Z]{2,}/.test(clean)) {
+            results.push(clean);
+          }
+        }
+      }
+    }
+  }
+
+  return results;
 }
 
 function stripRepeatedBoilerplate(pages: LocalPageInput[]): {
@@ -327,20 +429,28 @@ function cosineSimilarity(a: Map<string, number>, b: Map<string, number>): numbe
 
 function extractKeyphrases(text: string, limit = 8): string[] {
   const counts = new Map<string, number>();
-  const sentences = splitSentencesSafe(text);
-  for (const sentence of sentences) {
-    const rawTokens = tokenize(sentence);
+  // Split at column/newline boundaries first so unrelated columns never form artificial bigrams.
+  const units = text.split(/\n+|\s*\|\s*/).flatMap((u) => {
+    const sentences = splitSentencesSafe(u);
+    return sentences.length > 0 ? sentences : [u];
+  });
+
+  const isKeyphraseNoise = (w: string) =>
+    STOP_WORDS.has(w) || NUMBER_NOISE_WORDS.has(w) || FIELD_NOISE_WORDS.has(w) || w.length < 3;
+
+  for (const unit of units) {
+    const rawTokens = tokenize(unit);
     for (let i = 0; i < rawTokens.length; i++) {
       const w1 = rawTokens[i]!;
-      if (STOP_WORDS.has(w1) || w1.length < 3) continue;
+      if (isKeyphraseNoise(w1)) continue;
       if (i + 1 < rawTokens.length) {
         const w2 = rawTokens[i + 1]!;
-        if (!STOP_WORDS.has(w2) && w2.length >= 3) {
+        if (!isKeyphraseNoise(w2)) {
           const phrase = `${w1} ${w2}`;
           counts.set(phrase, (counts.get(phrase) ?? 0) + 1);
           if (i + 2 < rawTokens.length) {
             const w3 = rawTokens[i + 2]!;
-            if (!STOP_WORDS.has(w3) && w3.length >= 3) {
+            if (!isKeyphraseNoise(w3)) {
               const tri = `${w1} ${w2} ${w3}`;
               counts.set(tri, (counts.get(tri) ?? 0) + 1.2);
             }
@@ -363,22 +473,231 @@ function extractKeyphrases(text: string, limit = 8): string[] {
 }
 
 function extractStructuredFacts(text: string): LocalStructuredFacts {
-  const unique = (items: string[], max = 16) =>
-    Array.from(new Set(items.map((x) => x.trim()).filter(Boolean))).slice(0, max);
+  const unique = (items: string[], max = 18) =>
+    Array.from(new Set(items.map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean))).slice(
+      0,
+      max,
+    );
 
   const dateRegex =
     /\b(?:\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\s+\d{1,2},?\s+\d{2,4}|\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\s+\d{2,4})\b/gi;
-  const amountRegex =
+  const symbolAmountRegex =
     /(?:[$€£₹¥]\s?\d[\d,]*(?:\.\d{1,2})?(?:\s?(?:million|billion|thousand|M|B|K))?|\b\d[\d,]*(?:\.\d{1,2})?\s?(?:USD|EUR|GBP|INR|%))/gi;
+  const labeledAmountRegex =
+    /\b(Grand\s+Total|Total\s+Taxable\s+Value|Taxable\s+Value|Total\s+Tax|Sub\s+Total|Total\s+Amount|Net\s+Payable|Amount\s+Due|Balance\s+Due|Total\s+Value|Amount\s+Paid|Budget|Price|Total)\s*[:=]?\s*(?:[$€£₹¥]\s*)?(\d[\d,]*\.\d{2})\b/gi;
   const emailRegex = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
   const linkRegex = /\bhttps?:\/\/[^\s)>"']+/gi;
 
+  const amountsList: string[] = [];
+  let lm: RegExpExecArray | null;
+  while ((lm = labeledAmountRegex.exec(text)) !== null) {
+    const label = lm[1]!.replace(/\s+/g, ' ').trim();
+    const num = lm[2]!.trim();
+    amountsList.push(`${label}: ${num}`);
+  }
+  amountsList.push(...(text.match(symbolAmountRegex) ?? []));
+
   return {
     dates: unique(text.match(dateRegex) ?? []),
-    amounts: unique(text.match(amountRegex) ?? []),
+    amounts: unique(amountsList),
     emails: unique(text.match(emailRegex) ?? []),
     links: unique(text.match(linkRegex) ?? []),
   };
+}
+
+function extractKeyFieldsFromPages(pages: LocalPageInput[]): LocalKeyField[] {
+  const fields: LocalKeyField[] = [];
+  const seen = new Set<string>();
+  // Split at line & column boundaries so unrelated adjacent boxes never merge into one field.
+  for (const page of pages) {
+    const cells = page.text.split(/\n+|\s*\|\s*/);
+    for (const rawCell of cells) {
+      const cell = rawCell.replace(/\s+/g, ' ').trim();
+      if (!cell || cell.length > 140) continue;
+      // Ignore URLs (http:/https:) and timestamps (12:30).
+      const match = cell.match(/^([A-Za-z][A-Za-z0-9 /&().-]{1,36}):\s+(.+)$/);
+      if (!match) continue;
+      const label = match[1]!.trim();
+      let value = match[2]!.trim();
+      if (/^https?$/i.test(label) || value.startsWith('//')) continue;
+      // Trim trailing next-label bleed if columns lacked delimiter on an edge case.
+      if (!value || /^[-_]+$/.test(value)) continue;
+      if (label.split(/\s+/).length > 5) continue;
+      value = value.slice(0, 100);
+      const dedupeKey = `${label.toLowerCase()}::${value.toLowerCase()}`;
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
+      fields.push({ label, value, page: page.pageNumber });
+      if (fields.length >= 30) return fields;
+    }
+  }
+  return fields;
+}
+
+function detectDocumentProfile(
+  fullText: string,
+  keyFields: LocalKeyField[],
+  sentences: Array<{ text: string }>,
+): { type: 'structured' | 'mixed' | 'prose'; label: string } {
+  const upper = fullText.toUpperCase();
+  let label = 'Document / Report';
+  if (/\bTAX\s+INVOICE\b/.test(upper)) label = 'Tax Invoice';
+  else if (/\bINVOICE\b/.test(upper) && /\b(TOTAL|GSTIN|BILL\s+TO|AMOUNT)\b/.test(upper))
+    label = 'Invoice';
+  else if (/\b(RECEIPT|PAYMENT\s+CONFIRMATION|ORDER\s+SUMMARY)\b/.test(upper))
+    label = 'Receipt / Order';
+  else if (/\b(PAYSLIP|SALARY\s+SLIP|EARNINGS|DEDUCTIONS)\b/.test(upper)) label = 'Payslip';
+  else if (/\b(RESUME|CURRICULUM\s+VITAE|WORK\s+EXPERIENCE|EDUCATION)\b/.test(upper))
+    label = 'Resume / CV';
+  else if (/\b(AGREEMENT|CONTRACT|TERMS\s+AND\s+CONDITIONS|WHEREAS)\b/.test(upper))
+    label = 'Legal Agreement / Contract';
+
+  const proseSentences = sentences.filter(
+    (s) => /[.!?]$/.test(s.text) && s.text.split(/\s+/).length >= 8,
+  );
+  const hasFinancialOrFormCues =
+    /\b(TAX\s+INVOICE|INVOICE\s+NO|BILL\s+TO|GRAND\s+TOTAL|GSTIN|DEALER\s+CODE|RECEIPT|ACCOUNT\s+STATEMENT)\b/.test(
+      upper,
+    );
+
+  if (
+    (keyFields.length >= 5 && proseSentences.length <= 2) ||
+    (hasFinancialOrFormCues && proseSentences.length <= 3)
+  ) {
+    return { type: 'structured', label };
+  }
+  if (keyFields.length >= 4 && proseSentences.length >= 3) {
+    return { type: 'mixed', label };
+  }
+  return { type: 'prose', label };
+}
+
+function buildStructuredSummaryPoints(
+  pages: LocalPageInput[],
+  docLabel: string,
+  keyFields: LocalKeyField[],
+  facts: LocalStructuredFacts,
+  sentences: Array<{ text: string; page: number }>,
+): LocalSummaryPoint[] {
+  const points: LocalSummaryPoint[] = [];
+  const firstPage = pages[0]?.pageNumber ?? 1;
+
+  const findFields = (rx: RegExp) => keyFields.filter((f) => rx.test(f.label));
+
+  // 1. Document title & reference IDs / Dates
+  const idFields = findFields(
+    /^(invoice\s*no|invoice\s*number|receipt\s*no|order\s*no|bill\s*no|reference|ref\s*no|document\s*no|scheme\s*name|subject)$/i,
+  );
+  const dateFields = findFields(/^(invoice\s*date|date|due\s*date|scheme\s*period|period)$/i);
+  const refBits = [
+    ...idFields.slice(0, 2).map((f) => `${f.label}: ${f.value}`),
+    ...dateFields.slice(0, 2).map((f) => `${f.label}: ${f.value}`),
+  ];
+  if (refBits.length === 0 && facts.dates.length > 0) {
+    refBits.push(`Dates: ${facts.dates.slice(0, 3).join(', ')}`);
+  }
+  points.push({
+    text: refBits.length > 0 ? `${docLabel} — ${refBits.join(' • ')}` : `${docLabel}`,
+    page: idFields[0]?.page ?? firstPage,
+    score: 1.0,
+  });
+
+  // 2. Parties & locations
+  const partyFields = findFields(
+    /^(name|party|bill\s*to|billed\s*to|seller|vendor|dealer\s*code|dealer\s*location|dealer\s*state|plant\s*address|customer|client|patient|candidate|recipient|sender)$/i,
+  );
+  if (partyFields.length > 0) {
+    const partySummary = partyFields
+      .slice(0, 5)
+      .map((f) => `${f.label}: ${f.value}`)
+      .join(' • ');
+    points.push({
+      text: `Parties & Details: ${partySummary}`,
+      page: partyFields[0]!.page,
+      score: 0.95,
+    });
+  }
+
+  // 3. Tax / Contact identifiers
+  const taxAndContact = findFields(
+    /^(gstin|gstin\s*no|pan|pan\s*no|email|telephone|phone|ao\s*name)$/i,
+  );
+  if (taxAndContact.length > 0) {
+    points.push({
+      text: `IDs & Contact: ${taxAndContact
+        .slice(0, 4)
+        .map((f) => `${f.label}: ${f.value}`)
+        .join(' • ')}`,
+      page: taxAndContact[0]!.page,
+      score: 0.9,
+    });
+  }
+
+  // 4. Financial totals / amounts
+  const totalFields = findFields(
+    /(grand\s*total|total\s*taxable|total\s*tax|sub\s*total|total\s*amount|net\s*payable|amount\s*due|balance\s*due)/i,
+  ).filter((f) => !/^in\s*words$/i.test(f.label));
+  const mergedTotals: string[] = [];
+  const seenTotals = new Set<string>();
+  for (const tf of totalFields) {
+    const entry = `${tf.label}: ${tf.value}`;
+    if (!seenTotals.has(entry.toLowerCase())) {
+      seenTotals.add(entry.toLowerCase());
+      mergedTotals.push(entry);
+    }
+  }
+  for (const amt of facts.amounts) {
+    if (!/%$/.test(amt) && !seenTotals.has(amt.toLowerCase())) {
+      seenTotals.add(amt.toLowerCase());
+      mergedTotals.push(amt);
+    }
+  }
+  if (mergedTotals.length > 0) {
+    points.push({
+      text: `Amounts & Totals: ${mergedTotals.slice(0, 4).join(' • ')}`,
+      page: totalFields[0]?.page ?? firstPage,
+      score: 0.98,
+    });
+  }
+
+  // 5. Line items / tabular entries (rows starting with numeric index + code/text + amount)
+  const itemRows: Array<{ text: string; page: number }> = [];
+  for (const page of pages) {
+    for (const rawLine of page.text.split(/\n+/)) {
+      const cleanLine = rawLine
+        .replace(/\s*\|\s*/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (
+        /^\d{1,3}\s+[A-Z0-9-]{3,}.*\d[\d,]*\.\d{2}\b/.test(cleanLine) &&
+        cleanLine.length <= 180
+      ) {
+        itemRows.push({ text: cleanLine, page: page.pageNumber });
+      }
+    }
+  }
+  if (itemRows.length > 0) {
+    const preview = itemRows
+      .slice(0, 3)
+      .map((r) => r.text)
+      .join('; ');
+    const more = itemRows.length > 3 ? ` (+${itemRows.length - 3} more)` : '';
+    points.push({
+      text: `Line Items (${itemRows.length}): ${preview}${more}`,
+      page: itemRows[0]!.page,
+      score: 0.92,
+    });
+  }
+
+  // 6. Real prose sentences (e.g., Declaration / Terms)
+  const proseNotes = sentences.filter(
+    (s) => /[.!?]$/.test(s.text) && s.text.split(/\s+/).length >= 8,
+  );
+  for (const note of proseNotes.slice(0, 2)) {
+    points.push({ text: note.text, page: note.page, score: 0.85 });
+  }
+
+  return points;
 }
 
 const ACTION_PATTERN =
@@ -426,10 +745,11 @@ export function summarizePagesLocally(
     };
   }
 
-  // Stemmed term frequencies for keywords.
+  // Stemmed term frequencies for keywords (excluding pure field/number noise).
   const stemmedFreq = new Map<string, number>();
   const displayTerm = new Map<string, Map<string, number>>();
   for (const w of tokenizeFiltered(fullText)) {
+    if (NUMBER_NOISE_WORDS.has(w) || FIELD_NOISE_WORDS.has(w)) continue;
     const stem = stemWord(w);
     stemmedFreq.set(stem, (stemmedFreq.get(stem) ?? 0) + 1);
     let forms = displayTerm.get(stem);
@@ -451,6 +771,7 @@ export function summarizePagesLocally(
 
   const keyphrases = extractKeyphrases(fullText, 8);
   const facts = extractStructuredFacts(fullText);
+  const keyFields = extractKeyFieldsFromPages(cleanedPages);
 
   // Build sentence list with page provenance.
   const sentences: Array<{ text: string; page: number; index: number; isEarlyOnPage: boolean }> =
@@ -477,6 +798,42 @@ export function summarizePagesLocally(
     });
   }
 
+  const profile = detectDocumentProfile(fullText, keyFields, sentences);
+
+  if (profile.type === 'structured' && mode !== 'headline') {
+    const structuredPoints = buildStructuredSummaryPoints(
+      cleanedPages,
+      profile.label,
+      keyFields,
+      facts,
+      sentences,
+    );
+    if (structuredPoints.length > 0) {
+      const selected = structuredPoints.slice(0, maxSentences);
+      const tldr = selected
+        .slice(0, Math.min(2, selected.length))
+        .map((p) => p.text)
+        .join(' • ');
+      return {
+        summaryPoints: selected,
+        summarySentences: selected.map((p) => p.text),
+        headline: selected[0]!.text,
+        tldr,
+        keywords,
+        keyphrases,
+        facts,
+        actionItems,
+        documentType: profile.type,
+        documentLabel: profile.label,
+        keyFields,
+        wordCount,
+        estimatedReadMinutes,
+        pageCount: pages.length,
+        strippedBoilerplateLines: strippedCount,
+      };
+    }
+  }
+
   if (sentences.length === 0) {
     const fallback = fullText.replace(/\s+/g, ' ').trim().slice(0, 400);
     const point: LocalSummaryPoint = {
@@ -493,6 +850,9 @@ export function summarizePagesLocally(
       keyphrases,
       facts,
       actionItems,
+      documentType: profile.type,
+      documentLabel: profile.label,
+      keyFields,
       wordCount,
       estimatedReadMinutes,
       pageCount: pages.length,
@@ -610,14 +970,56 @@ export function summarizePagesLocally(
     selectedIndices.push(bestIdx);
   }
 
+  if (profile.type === 'structured' && mode === 'headline') {
+    const structuredHeadline = buildStructuredSummaryPoints(
+      cleanedPages,
+      profile.label,
+      keyFields,
+      facts,
+      sentences,
+    );
+    if (structuredHeadline[0]) {
+      return {
+        summaryPoints: [structuredHeadline[0]],
+        summarySentences: [structuredHeadline[0].text],
+        headline: structuredHeadline[0].text,
+        tldr: structuredHeadline[0].text,
+        keywords,
+        keyphrases,
+        facts,
+        actionItems,
+        documentType: profile.type,
+        documentLabel: profile.label,
+        keyFields,
+        wordCount,
+        estimatedReadMinutes,
+        pageCount: pages.length,
+        strippedBoilerplateLines: strippedCount,
+      };
+    }
+  }
+
   const bestSingleIdx = selectedIndices[0] ?? 0;
   const headline = sentences[bestSingleIdx]!.text;
   const ordered = selectedIndices.sort((a, b) => a - b);
-  const summaryPoints: LocalSummaryPoint[] = ordered.map((idx) => ({
+  let summaryPoints: LocalSummaryPoint[] = ordered.map((idx) => ({
     text: sentences[idx]!.text,
     page: sentences[idx]!.page,
     score: Number((rankScores[idx] ?? 0).toFixed(3)),
   }));
+
+  if (profile.type === 'mixed' && keyFields.length >= 4 && maxSentences >= 3) {
+    const structuredLead = buildStructuredSummaryPoints(
+      cleanedPages,
+      profile.label,
+      keyFields,
+      facts,
+      sentences,
+    ).slice(0, Math.min(2, Math.floor(maxSentences / 2)));
+    const remaining = Math.max(1, maxSentences - structuredLead.length);
+    summaryPoints = [...structuredLead, ...summaryPoints.slice(0, remaining)];
+  }
+
   const tldr = summaryPoints
     .slice(0, Math.min(2, summaryPoints.length))
     .map((p) => p.text)
@@ -632,6 +1034,9 @@ export function summarizePagesLocally(
     keyphrases,
     facts,
     actionItems,
+    documentType: profile.type,
+    documentLabel: profile.label,
+    keyFields,
     wordCount,
     estimatedReadMinutes,
     pageCount: pages.length,
@@ -656,7 +1061,16 @@ export function searchDocumentLocally(
   for (const page of cleanedPages) {
     const blocks = page.text.split(/\n{2,}/).flatMap((block) => {
       const clean = block.replace(/\s+/g, ' ').trim();
-      if (clean.length <= 520) return clean.length >= 20 ? [clean] : [];
+      const hasColumnsOrRows = block.includes(' | ') || block.split('\n').length >= 3;
+      if (!hasColumnsOrRows && clean.length <= 360) {
+        return clean.length >= 16 ? [clean] : [];
+      }
+      const lineParts = block
+        .split(/\n+/)
+        .flatMap((l) => (l.includes(' | ') ? l.split(/\s*\|\s*/) : [l]))
+        .map((s) => s.replace(/\s+/g, ' ').trim())
+        .filter((s) => s.length >= 12);
+      if (lineParts.length >= 2) return lineParts;
       return splitSentencesSafe(clean);
     });
 
