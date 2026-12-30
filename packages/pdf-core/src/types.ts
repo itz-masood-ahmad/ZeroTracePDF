@@ -268,6 +268,7 @@ export interface ExtractedSpan {
   text: string;
   x: number;
   y: number;
+  width?: number;
   fontSize: number;
   bold: boolean;
 }

@@ -400,6 +400,8 @@ export async function extractPdfStructuredContent(
         if (!('str' in rawItem) || !rawItem.str.trim()) continue;
         const tx = rawItem.transform;
         const fontSize = Math.max(6, Math.hypot(tx[0] ?? 10, tx[1] ?? 0));
+        const rawWidth =
+          'width' in rawItem && typeof rawItem.width === 'number' ? Math.max(0, rawItem.width) : 0;
         const fontFamily = styles[rawItem.fontName]?.fontFamily ?? '';
         const isBold = /bold|black|heavy/i.test(rawItem.fontName) || /bold|black/i.test(fontFamily);
 
@@ -407,35 +409,92 @@ export async function extractPdfStructuredContent(
           text: rawItem.str,
           x: tx[4] ?? 0,
           y: tx[5] ?? 0,
+          width: rawWidth,
           fontSize,
           bold: isBold,
         });
       }
 
-      // Group spans sharing close vertical coordinates into readable lines
+      // Group spans sharing close vertical coordinates into readable lines, preserving column gaps.
       const sorted = [...spans].sort((a, b) => b.y - a.y || a.x - b.x);
-      const lineBuckets: Array<{ y: number; items: ExtractedSpan[] }> = [];
+      const lineBuckets: Array<{ y: number; maxFont: number; items: ExtractedSpan[] }> = [];
       for (const span of sorted) {
-        const bucket = lineBuckets.find((b) => Math.abs(b.y - span.y) <= 5);
+        const yTol = Math.max(4, Math.min(8, span.fontSize * 0.45));
+        const bucket = lineBuckets.find((b) => Math.abs(b.y - span.y) <= yTol);
         if (bucket) {
           bucket.items.push(span);
+          bucket.maxFont = Math.max(bucket.maxFont, span.fontSize);
         } else {
-          lineBuckets.push({ y: span.y, items: [span] });
+          lineBuckets.push({ y: span.y, maxFont: span.fontSize, items: [span] });
         }
       }
 
+      lineBuckets.sort((a, b) => b.y - a.y);
+
       const lines = lineBuckets.map((bucket) => {
         bucket.items.sort((a, b) => a.x - b.x);
-        const text = bucket.items
-          .map((i) => i.text)
-          .join(' ')
-          .replace(/\s+/g, ' ')
-          .trim();
         const avgSize =
           bucket.items.reduce((acc, i) => acc + i.fontSize, 0) / Math.max(1, bucket.items.length);
+        const colGapThreshold = Math.max(22, avgSize * 2.3);
+
+        let text = '';
+        let prevEndX = -Infinity;
+        for (const item of bucket.items) {
+          const piece = item.text.replace(/\s+/g, ' ').trim();
+          if (!piece) continue;
+          if (!text) {
+            text = piece;
+          } else {
+            const gap = item.x - prevEndX;
+            const prevEndsWithColon = /:\s*$/.test(text);
+            const nextLooksLikeLabel = /^[A-Za-z][A-Za-z0-9 /&().-]{1,28}:/.test(piece);
+            const sep =
+              (!prevEndsWithColon || nextLooksLikeLabel) &&
+              Number.isFinite(prevEndX) &&
+              gap > colGapThreshold
+                ? ' | '
+                : ' ';
+            text = `${text}${sep}${piece}`;
+          }
+          const estWidth =
+            item.width && item.width > 0 ? item.width : piece.length * item.fontSize * 0.5;
+          prevEndX = item.x + estWidth;
+        }
+
         const bold = bucket.items.some((i) => i.bold);
-        return { text, fontSize: avgSize, bold, y: bucket.y };
+        return { text: text.trim(), fontSize: avgSize, bold, y: bucket.y };
       });
+
+      // Reconstruct paragraph and section breaks based on vertical line spacing and heading cues.
+      const yDeltas: number[] = [];
+      for (let i = 1; i < lines.length; i++) {
+        const delta = lines[i - 1]!.y - lines[i]!.y;
+        if (delta > 4 && delta < 40) yDeltas.push(delta);
+      }
+      yDeltas.sort((a, b) => a - b);
+      const typicalStep = yDeltas[Math.floor(yDeltas.length / 2)] ?? 14;
+
+      const textBlocks: string[] = [];
+      for (let i = 0; i < lines.length; i++) {
+        const curr = lines[i]!;
+        if (!curr.text) continue;
+        if (i === 0) {
+          textBlocks.push(curr.text);
+          continue;
+        }
+        const prev = lines[i - 1]!;
+        const yDrop = prev.y - curr.y;
+        const hasSectionGap = yDrop > Math.max(typicalStep * 1.45, curr.fontSize * 1.8);
+        const fontShift =
+          curr.fontSize >= prev.fontSize * 1.2 || prev.fontSize >= curr.fontSize * 1.2;
+        const columnCountChanged =
+          (curr.text.includes(' | ') && !prev.text.includes(' | ')) ||
+          (!curr.text.includes(' | ') && prev.text.includes(' | '));
+        const endsParagraph = /[.!?]$/.test(prev.text) && /^[A-Z0-9"']/.test(curr.text);
+        const separator =
+          hasSectionGap || fontShift || columnCountChanged || endsParagraph ? '\n\n' : '\n';
+        textBlocks.push(`${separator}${curr.text}`);
+      }
 
       pages.push({
         pageNumber,
@@ -443,7 +502,7 @@ export async function extractPdfStructuredContent(
         height: viewport.height,
         spans,
         lines,
-        fullText: lines.map((l) => l.text).join('\n'),
+        fullText: textBlocks.join('').trim(),
       });
 
       page.cleanup();

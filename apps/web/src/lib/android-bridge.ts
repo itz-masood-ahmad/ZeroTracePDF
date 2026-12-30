@@ -23,8 +23,19 @@ export interface LauncherIconState {
   pendingRestart: boolean;
 }
 
+export interface NativeHardwareInfo {
+  totalMemoryMb?: number;
+  availableMemoryMb?: number;
+  lowMemory?: boolean;
+  isLowRamDevice?: boolean;
+  freeStorageMb?: number;
+  cpuCores?: number;
+  sdkInt?: number;
+}
+
 export interface ZeroTraceNativePlugin {
   getLocalModelStatus(): Promise<{ downloaded: boolean; sizeBytes: number }>;
+  getDeviceHardwareInfo(): Promise<NativeHardwareInfo>;
   downloadLocalModel(options: { url: string }): Promise<{ downloaded: boolean; sizeBytes: number }>;
   deleteLocalModel(): Promise<{ deleted: boolean }>;
   getLauncherIcon(): Promise<LauncherIconState>;
@@ -53,6 +64,15 @@ const ZeroTraceNative = registerPlugin<ZeroTraceNativePlugin>('ZeroTraceNative')
 
 export function isNativeAndroidApp(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+}
+
+export async function getNativeDeviceHardwareInfo(): Promise<NativeHardwareInfo | null> {
+  if (!isNativeAndroidApp()) return null;
+  try {
+    return await ZeroTraceNative.getDeviceHardwareInfo();
+  } catch {
+    return null;
+  }
 }
 
 export async function getNativeLocalModelStatus(): Promise<{

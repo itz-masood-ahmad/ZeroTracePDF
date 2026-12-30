@@ -11,6 +11,7 @@ import {
   HardDrive,
   ListChecks,
   Loader2,
+  Lock,
   ScanLine,
   Search,
   Share2,
@@ -20,8 +21,12 @@ import {
   X,
 } from 'lucide-react';
 import {
+  DEFAULT_LOCAL_MODEL_ID,
+  LOCAL_MODEL_CATALOG,
+  getModelSpec,
   parseSinglePageSelection,
   type LocalDocumentAnalysis,
+  type LocalModelId,
   type LocalPageInput,
   type LocalSearchHit,
 } from '@zerotracepdf/pdf-core';
@@ -29,12 +34,11 @@ import {
   deleteLocalModel,
   detectDeviceCapabilities,
   downloadLocalModel,
-  getLocalModelStatus,
-  LOCAL_MODEL_APPROX_MB,
-  LOCAL_MODEL_LABEL,
+  getLocalModelsState,
+  runLocalModelQuestion,
   runLocalModelSummary,
   type DeviceCapabilityReport,
-  type LocalModelStatus,
+  type LocalModelCatalogState,
 } from '../../lib/local-model-runner.js';
 import {
   fileToPdfInput,
@@ -72,16 +76,24 @@ type EnginePreference = 'auto' | 'local-extractive' | 'browser-builtin' | 'downl
 type TabId = 'summary' | 'terms' | 'facts' | 'actions' | 'ask' | 'models';
 
 function renderInlineBold(line: string) {
-  const parts = line.split(/(\*\*[^*]+\*\*)/g);
-  return parts.map((part, idx) =>
-    part.startsWith('**') && part.endsWith('**') ? (
-      <strong key={idx} className="font-semibold text-slate-900 dark:text-slate-100">
-        {part.slice(2, -2)}
-      </strong>
-    ) : (
-      <span key={idx}>{part}</span>
-    ),
-  );
+  const parts = line.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**')) {
+      return (
+        <strong key={idx} className="font-semibold text-slate-900 dark:text-slate-100">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      return (
+        <em key={idx} className="text-slate-500 dark:text-slate-400">
+          {part.slice(1, -1)}
+        </em>
+      );
+    }
+    return <span key={idx}>{part}</span>;
+  });
 }
 
 function FormattedSummary({ text }: { text: string }) {
@@ -119,7 +131,7 @@ function FormattedSummary({ text }: { text: string }) {
   );
 }
 
-function chunkTextForSummarizer(text: string, maxChars = 9000): string[] {
+function chunkTextForBuiltInSummarizer(text: string, maxChars = 9000): string[] {
   const paragraphs = text.split(/\n{2,}/).filter((p) => p.trim());
   const chunks: string[] = [];
   let buf = '';
@@ -150,6 +162,10 @@ export function AiToolsPanel({ files }: ToolPanelProps) {
   const [sentenceCount, setSentenceCount] = useState(5);
   const [pageRangeInput, setPageRangeInput] = useState('');
   const [enginePreference, setEnginePreference] = useState<EnginePreference>('auto');
+  const [selectedModelId, setSelectedModelId] = useState<LocalModelId>(DEFAULT_LOCAL_MODEL_ID);
+  const [marginalOverrideByModel, setMarginalOverrideByModel] = useState<
+    Partial<Record<LocalModelId, boolean>>
+  >({});
 
   const [analysis, setAnalysis] = useState<LocalDocumentAnalysis | null>(null);
   const [pagesCache, setPagesCache] = useState<LocalPageInput[]>([]);
@@ -161,7 +177,9 @@ export function AiToolsPanel({ files }: ToolPanelProps) {
 
   const [question, setQuestion] = useState('');
   const [searchHits, setSearchHits] = useState<LocalSearchHit[] | null>(null);
+  const [synthesizedAnswer, setSynthesizedAnswer] = useState('');
   const [searching, setSearching] = useState(false);
+  const [answeringWithModel, setAnsweringWithModel] = useState(false);
 
   const [builtInAvailability, setBuiltInAvailability] = useState<string>(() => {
     if (typeof window === 'undefined') return 'unavailable';
@@ -170,8 +188,8 @@ export function AiToolsPanel({ files }: ToolPanelProps) {
     return maybeWin.Summarizer.availability ? 'checking' : 'available';
   });
   const [deviceCaps, setDeviceCaps] = useState<DeviceCapabilityReport | null>(null);
-  const [modelStatus, setModelStatus] = useState<LocalModelStatus | null>(null);
-  const [downloadingModel, setDownloadingModel] = useState(false);
+  const [catalogState, setCatalogState] = useState<LocalModelCatalogState | null>(null);
+  const [downloadingModelId, setDownloadingModelId] = useState<LocalModelId | null>(null);
   const [downloadProgress, setDownloadProgress] = useState(0);
   const [downloadStatus, setDownloadStatus] = useState('');
   const abortRef = useRef<AbortController | null>(null);
@@ -181,7 +199,30 @@ export function AiToolsPanel({ files }: ToolPanelProps) {
   const [statusMessage, setStatusMessage] = useState('');
   const [error, setError] = useState<string | null>(null);
 
+  const refreshHardwareAndModels = async () => {
+    const caps = await detectDeviceCapabilities();
+    setDeviceCaps(caps);
+    const state = await getLocalModelsState(caps);
+    setCatalogState(state);
+
+    // Ensure blocked devices cannot carry over a downloaded-model selection.
+    const currentEligibility = state.eligibilityByModel[selectedModelId];
+    if (currentEligibility?.tier === 'blocked' && enginePreference === 'downloaded-model') {
+      const nextUsable = LOCAL_MODEL_CATALOG.find(
+        (m) =>
+          state.downloadedByModel[m.id]?.downloaded &&
+          state.eligibilityByModel[m.id]?.tier !== 'blocked',
+      );
+      if (nextUsable) {
+        setSelectedModelId(nextUsable.id);
+      } else {
+        setEnginePreference('auto');
+      }
+    }
+  };
+
   useEffect(() => {
+    let cancelled = false;
     const maybeWin = window as unknown as { Summarizer?: BuiltInSummarizerApi };
     if (maybeWin.Summarizer?.availability) {
       void maybeWin.Summarizer.availability({
@@ -189,12 +230,25 @@ export function AiToolsPanel({ files }: ToolPanelProps) {
         format: 'markdown',
         outputLanguage: 'en',
       })
-        .then((res) => setBuiltInAvailability(res))
-        .catch(() => setBuiltInAvailability('available'));
+        .then((res) => {
+          if (!cancelled) setBuiltInAvailability(res);
+        })
+        .catch(() => {
+          if (!cancelled) setBuiltInAvailability('available');
+        });
     }
 
-    void detectDeviceCapabilities().then(setDeviceCaps);
-    void getLocalModelStatus().then(setModelStatus);
+    void detectDeviceCapabilities().then(async (caps) => {
+      if (cancelled) return;
+      setDeviceCaps(caps);
+      const state = await getLocalModelsState(caps);
+      if (cancelled) return;
+      setCatalogState(state);
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const syncLengthPreset = (preset: LengthPreset) => {
@@ -204,6 +258,10 @@ export function AiToolsPanel({ files }: ToolPanelProps) {
     else setSentenceCount(10);
   };
 
+  const activeEligibility = catalogState?.eligibilityByModel[selectedModelId] ?? null;
+  const activeDownloadStatus = catalogState?.downloadedByModel[selectedModelId] ?? null;
+  const activeModelSpec = getModelSpec(selectedModelId);
+
   const handleSummarize = async () => {
     if (!files[0]) return;
     setError(null);
@@ -212,6 +270,7 @@ export function AiToolsPanel({ files }: ToolPanelProps) {
     setAnalysis(null);
     setRenderedMarkdown('');
     setSearchHits(null);
+    setSynthesizedAnswer('');
     setBusy(true);
     setProgress(5);
 
@@ -261,32 +320,56 @@ export function AiToolsPanel({ files }: ToolPanelProps) {
       );
       setAnalysis(localRes);
 
-      const wantsDownloaded =
-        enginePreference === 'downloaded-model' && Boolean(modelStatus?.downloaded);
+      const caps = await detectDeviceCapabilities();
+      setDeviceCaps(caps);
+      const freshState = await getLocalModelsState(caps);
+      setCatalogState(freshState);
+
+      const modelEligibility = freshState.eligibilityByModel[selectedModelId];
+      const modelDownloaded = Boolean(freshState.downloadedByModel[selectedModelId]?.downloaded);
+      const allowMarginal = Boolean(marginalOverrideByModel[selectedModelId]);
+
+      if (enginePreference === 'downloaded-model' && modelDownloaded) {
+        if (modelEligibility.tier === 'blocked') {
+          setEnginePreference('local-extractive');
+          setNotice(
+            `${activeModelSpec.label} is blocked on this device (${modelEligibility.reasons[0] ?? 'insufficient resources'}) and cannot be overridden. Used Instant Offline Engine (0 MB) instead.`,
+          );
+        } else if (modelEligibility.tier === 'marginal' && !allowMarginal) {
+          setNotice(
+            `${activeModelSpec.label} requires confirmation on marginal hardware (Models tab). Used Instant Offline Engine (0 MB) for this run.`,
+          );
+        } else {
+          const modelSummary = await runLocalModelSummary(
+            selectedModelId,
+            allowMarginal,
+            fullText,
+            localRes,
+            mode,
+            lengthPreset,
+            (evt) => {
+              setStatusMessage(evt.status);
+              setProgress(55 + Math.round(evt.progress * 0.45));
+            },
+            controller.signal,
+          );
+          if (modelSummary) {
+            setRenderedMarkdown(modelSummary);
+            setEngineUsed(
+              `${activeModelSpec.label} (${modelEligibility.recommendedBackend.toUpperCase()} • On-Device)`,
+            );
+            setActiveTab('summary');
+            setProgress(100);
+            return;
+          }
+        }
+      }
+
       const maybeWin = window as unknown as { Summarizer?: BuiltInSummarizerApi };
       const builtInUsable =
         Boolean(maybeWin.Summarizer) &&
         builtInAvailability !== 'unavailable' &&
         (enginePreference === 'auto' || enginePreference === 'browser-builtin');
-
-      if (wantsDownloaded) {
-        const modelSummary = await runLocalModelSummary(
-          fullText,
-          lengthPreset,
-          (evt) => {
-            setStatusMessage(evt.status);
-            setProgress(55 + Math.round(evt.progress * 0.45));
-          },
-          controller.signal,
-        );
-        if (modelSummary) {
-          setRenderedMarkdown(modelSummary);
-          setEngineUsed(`${LOCAL_MODEL_LABEL} (Cached On-Device)`);
-          setActiveTab('summary');
-          setProgress(100);
-          return;
-        }
-      }
 
       if (builtInUsable && maybeWin.Summarizer && fullText.length > 80) {
         try {
@@ -299,7 +382,7 @@ export function AiToolsPanel({ files }: ToolPanelProps) {
             outputLanguage: 'en',
           });
           try {
-            const chunks = chunkTextForSummarizer(fullText, 9000);
+            const chunks = chunkTextForBuiltInSummarizer(fullText, 9000);
             if (chunks.length === 1) {
               const out = await instance.summarize(chunks[0]!);
               setRenderedMarkdown(out);
@@ -321,7 +404,7 @@ export function AiToolsPanel({ files }: ToolPanelProps) {
           setProgress(100);
           return;
         } catch {
-          // Fall back cleanly to instant offline extractive engine.
+          // Fall back cleanly to instant offline engine.
         }
       }
 
@@ -333,7 +416,7 @@ export function AiToolsPanel({ files }: ToolPanelProps) {
             : localRes.summaryPoints.map((pt) => `- ${pt.text} *(p. ${pt.page})*`).join('\n');
 
       setRenderedMarkdown(formatted);
-      setEngineUsed('Instant Offline Engine (TF-IDF + TextRank + MMR • 0 MB)');
+      setEngineUsed('Instant Offline Engine (0 MB • Structure-Aware)');
       setActiveTab('summary');
       setProgress(100);
     } catch (err) {
@@ -347,11 +430,37 @@ export function AiToolsPanel({ files }: ToolPanelProps) {
   const handleAsk = async () => {
     if (!question.trim() || pagesCache.length === 0) return;
     setSearching(true);
+    setSynthesizedAnswer('');
     try {
       const hits = await runPdfWorkerTask((api) =>
         api.searchDocumentLocally(pagesCache, question.trim(), 5),
       );
       setSearchHits(hits);
+
+      const canUseModelForQa =
+        hits.length > 0 &&
+        enginePreference === 'downloaded-model' &&
+        Boolean(activeDownloadStatus?.downloaded) &&
+        activeEligibility?.tier !== 'blocked' &&
+        (activeEligibility?.tier !== 'marginal' ||
+          Boolean(marginalOverrideByModel[selectedModelId]));
+
+      if (canUseModelForQa) {
+        setAnsweringWithModel(true);
+        try {
+          const answer = await runLocalModelQuestion(
+            selectedModelId,
+            Boolean(marginalOverrideByModel[selectedModelId]),
+            question.trim(),
+            hits.map((h) => ({ page: h.page, text: h.text })),
+          );
+          if (answer) setSynthesizedAnswer(answer);
+        } catch {
+          // Passages remain visible even if model Q&A is interrupted.
+        } finally {
+          setAnsweringWithModel(false);
+        }
+      }
     } finally {
       setSearching(false);
     }
@@ -364,7 +473,7 @@ export function AiToolsPanel({ files }: ToolPanelProps) {
       '',
       `- **Engine:** ${engineUsed}`,
       analysis
-        ? `- **Stats:** ${analysis.wordCount} words • ~${analysis.estimatedReadMinutes} min read • ${analysis.pageCount} pages`
+        ? `- **Type:** ${analysis.documentLabel || 'Document'} • **Stats:** ${analysis.wordCount} words • ~${analysis.estimatedReadMinutes} min read • ${analysis.pageCount} pages`
         : '',
       '',
       '## Summary',
@@ -372,6 +481,19 @@ export function AiToolsPanel({ files }: ToolPanelProps) {
       renderedMarkdown,
       '',
     ];
+    if (analysis?.facts.dates.length || analysis?.facts.amounts.length) {
+      lines.push('## Detected Dates & Amounts', '');
+      if (analysis.facts.dates.length) {
+        lines.push(`- **Dates:** ${analysis.facts.dates.join(', ')}`);
+      }
+      if (analysis.facts.amounts.length) {
+        lines.push(`- **Amounts:** ${analysis.facts.amounts.join(', ')}`);
+      }
+      if (analysis.facts.emails.length) {
+        lines.push(`- **Emails:** ${analysis.facts.emails.join(', ')}`);
+      }
+      lines.push('');
+    }
     if (analysis?.keyphrases.length) {
       lines.push('## Key Phrases', '', analysis.keyphrases.map((p) => `- ${p}`).join('\n'), '');
     }
@@ -411,35 +533,66 @@ export function AiToolsPanel({ files }: ToolPanelProps) {
     }
   };
 
-  const handleDownloadModel = async () => {
+  const handleDownloadModel = async (modelId: LocalModelId) => {
     setError(null);
-    setDownloadingModel(true);
-    setDownloadProgress(0);
-    setDownloadStatus('Starting download...');
+    setNotice(null);
+    const eligibility = catalogState?.eligibilityByModel[modelId];
+    if (eligibility?.tier === 'blocked') {
+      setError(
+        `This device does not meet minimum requirements for ${getModelSpec(modelId).label} and cannot override them.`,
+      );
+      return;
+    }
+
+    const allowMarginal = Boolean(marginalOverrideByModel[modelId]);
+    setDownloadingModelId(modelId);
+    setDownloadProgress(2);
+    setDownloadStatus('Checking device eligibility...');
     const controller = new AbortController();
     abortRef.current = controller;
+
     try {
-      await downloadLocalModel((evt) => {
-        setDownloadStatus(evt.status);
-        setDownloadProgress(evt.progress);
-      }, controller.signal);
-      setModelStatus(await getLocalModelStatus());
+      await downloadLocalModel(
+        modelId,
+        allowMarginal,
+        (evt) => {
+          setDownloadStatus(evt.status);
+          setDownloadProgress(evt.progress);
+        },
+        controller.signal,
+      );
+      await refreshHardwareAndModels();
+      setSelectedModelId(modelId);
       setEnginePreference('downloaded-model');
+      setNotice(`${getModelSpec(modelId).label} cached offline and selected.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Model download failed.');
+      await refreshHardwareAndModels();
     } finally {
       abortRef.current = null;
-      setDownloadingModel(false);
+      setDownloadingModelId(null);
     }
   };
 
-  const handleDeleteModel = async () => {
-    await deleteLocalModel();
-    setModelStatus(await getLocalModelStatus());
-    if (enginePreference === 'downloaded-model') {
+  const handleSelectModel = (modelId: LocalModelId) => {
+    const eligibility = catalogState?.eligibilityByModel[modelId];
+    if (eligibility?.tier === 'blocked') return;
+    if (eligibility?.tier === 'marginal' && !marginalOverrideByModel[modelId]) {
+      setError(`Confirm the hardware warning on ${getModelSpec(modelId).label} before selecting.`);
+      return;
+    }
+    setError(null);
+    setSelectedModelId(modelId);
+    setEnginePreference('downloaded-model');
+  };
+
+  const handleDeleteModel = async (modelId: LocalModelId) => {
+    await deleteLocalModel(modelId);
+    await refreshHardwareAndModels();
+    if (selectedModelId === modelId && enginePreference === 'downloaded-model') {
       setEnginePreference('auto');
     }
-    setNotice('Cached model deleted and local storage freed.');
+    setNotice(`Removed cached files for ${getModelSpec(modelId).label}.`);
   };
 
   const factsCount = analysis
@@ -576,10 +729,11 @@ export function AiToolsPanel({ files }: ToolPanelProps) {
         )}
 
         {activeTab === 'summary' && renderedMarkdown && (
-          <div className="mt-4 space-y-3">
+          <div className="mt-4 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-semibold text-emerald-700 dark:text-emerald-400">
                 {engineUsed}
+                {analysis?.documentLabel ? ` • ${analysis.documentLabel}` : ''}
                 {analysis
                   ? ` • ${analysis.wordCount} words • ~${analysis.estimatedReadMinutes} min read`
                   : ''}
@@ -624,16 +778,97 @@ export function AiToolsPanel({ files }: ToolPanelProps) {
                 </button>
               </div>
             </div>
+
             <div className="rounded-xl bg-slate-50 p-4 dark:bg-slate-950">
               <FormattedSummary text={renderedMarkdown} />
             </div>
+
+            {analysis &&
+              (factsCount > 0 ||
+                analysis.keyphrases.length > 0 ||
+                analysis.keywords.length > 0 ||
+                (analysis.keyFields && analysis.keyFields.length > 0)) && (
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {(factsCount > 0 || (analysis.keyFields && analysis.keyFields.length > 0)) && (
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs dark:border-slate-800 dark:bg-slate-950">
+                      <div className="mb-2 flex items-center justify-between">
+                        <h3 className="font-semibold text-slate-900 dark:text-slate-100">
+                          Extracted Key Highlights
+                        </h3>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('facts')}
+                          className="text-[11px] font-medium text-sky-600 hover:underline dark:text-sky-400"
+                        >
+                          View all facts
+                        </button>
+                      </div>
+                      <ul className="space-y-1 text-[11px] text-slate-700 dark:text-slate-300">
+                        {analysis.facts.amounts.slice(0, 3).map((amt) => (
+                          <li key={amt}>
+                            <strong>Amount:</strong> {amt}
+                          </li>
+                        ))}
+                        {analysis.facts.dates.slice(0, 2).map((d) => (
+                          <li key={d}>
+                            <strong>Date:</strong> {d}
+                          </li>
+                        ))}
+                        {(analysis.keyFields ?? [])
+                          .filter((f) => !/date|total|amount|tax/i.test(f.label))
+                          .slice(0, 4)
+                          .map((field, idx) => (
+                            <li key={`${field.label}-${idx}`} className="truncate">
+                              <strong>{field.label}:</strong> {field.value}
+                            </li>
+                          ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {(analysis.keyphrases.length > 0 || analysis.keywords.length > 0) && (
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs dark:border-slate-800 dark:bg-slate-950">
+                      <div className="mb-2 flex items-center justify-between">
+                        <h3 className="font-semibold text-slate-900 dark:text-slate-100">
+                          Key Phrases &amp; Topics
+                        </h3>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('terms')}
+                          className="text-[11px] font-medium text-sky-600 hover:underline dark:text-sky-400"
+                        >
+                          Open Key Terms
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {analysis.keyphrases.slice(0, 4).map((phrase) => (
+                          <span
+                            key={phrase}
+                            className="rounded-full border border-rose-500/25 bg-rose-500/10 px-2.5 py-0.5 text-[11px] font-medium text-rose-700 dark:text-rose-300"
+                          >
+                            {phrase}
+                          </span>
+                        ))}
+                        {analysis.keywords.slice(0, 6).map((kw) => (
+                          <span
+                            key={kw}
+                            className="rounded-full bg-indigo-500/10 px-2 py-0.5 text-[11px] font-medium text-indigo-700 dark:text-indigo-300"
+                          >
+                            #{kw}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
           </div>
         )}
 
         {activeTab === 'summary' && !renderedMarkdown && !looksScanned && (
           <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">
             Click <strong>Analyze &amp; Summarize PDF</strong> below to generate key points,
-            phrases, facts, and enable offline Q&amp;A across all pages.
+            detected figures, phrases, and enable offline Q&amp;A across all pages.
           </p>
         )}
 
@@ -683,38 +918,58 @@ export function AiToolsPanel({ files }: ToolPanelProps) {
         )}
 
         {activeTab === 'facts' && (
-          <div className="mt-4">
+          <div className="mt-4 space-y-4">
             {!analysis ? (
               <p className="text-xs text-slate-500">Run Analyze &amp; Summarize PDF first.</p>
             ) : (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {(
-                  [
-                    ['Dates', analysis.facts.dates],
-                    ['Amounts & Percentages', analysis.facts.amounts],
-                    ['Emails', analysis.facts.emails],
-                    ['Links', analysis.facts.links],
-                  ] as const
-                ).map(([label, items]) => (
-                  <div
-                    key={label}
-                    className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950"
-                  >
-                    <h3 className="mb-1.5 text-xs font-semibold">{label}</h3>
-                    {items.length === 0 ? (
-                      <p className="text-[11px] text-slate-500">None detected</p>
-                    ) : (
-                      <ul className="space-y-1 text-xs text-slate-700 dark:text-slate-300">
-                        {items.map((val) => (
-                          <li key={val} className="break-all">
-                            {val}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
+              <>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {(
+                    [
+                      ['Dates', analysis.facts.dates],
+                      ['Amounts & Percentages', analysis.facts.amounts],
+                      ['Emails', analysis.facts.emails],
+                      ['Links', analysis.facts.links],
+                    ] as const
+                  ).map(([label, items]) => (
+                    <div
+                      key={label}
+                      className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950"
+                    >
+                      <h3 className="mb-1.5 text-xs font-semibold">{label}</h3>
+                      {items.length === 0 ? (
+                        <p className="text-[11px] text-slate-500">None detected</p>
+                      ) : (
+                        <ul className="space-y-1 text-xs text-slate-700 dark:text-slate-300">
+                          {items.map((val) => (
+                            <li key={val} className="break-all">
+                              {val}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                {analysis.keyFields && analysis.keyFields.length > 0 && (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950">
+                    <h3 className="mb-2 text-xs font-semibold">Detected Document Fields</h3>
+                    <div className="grid grid-cols-1 gap-x-4 gap-y-1.5 text-xs sm:grid-cols-2">
+                      {analysis.keyFields.map((field, idx) => (
+                        <div key={`${field.label}-${idx}`} className="flex gap-1.5">
+                          <span className="shrink-0 font-semibold text-slate-600 dark:text-slate-300">
+                            {field.label}:
+                          </span>
+                          <span className="break-words text-slate-800 dark:text-slate-100">
+                            {field.value}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                ))}
-              </div>
+                )}
+              </>
             )}
           </div>
         )}
@@ -748,8 +1003,7 @@ export function AiToolsPanel({ files }: ToolPanelProps) {
           <div className="mt-4 space-y-3">
             {pagesCache.length === 0 ? (
               <p className="text-xs text-slate-500">
-                Run Analyze &amp; Summarize PDF first to index paragraphs locally for instant BM25
-                search.
+                Run Analyze &amp; Summarize PDF first to index passages locally for offline search.
               </p>
             ) : (
               <>
@@ -761,7 +1015,7 @@ export function AiToolsPanel({ files }: ToolPanelProps) {
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') void handleAsk();
                     }}
-                    placeholder="Ask or search (e.g., deadline, refund policy, AES-256)..."
+                    placeholder="Ask or search (e.g., Grand Total, Invoice No, deadline)..."
                     className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950"
                   />
                   <button
@@ -775,9 +1029,25 @@ export function AiToolsPanel({ files }: ToolPanelProps) {
                     ) : (
                       <Search className="h-3.5 w-3.5" />
                     )}
-                    Find Passages
+                    Find Answer
                   </button>
                 </div>
+
+                {answeringWithModel && (
+                  <p className="flex items-center gap-1.5 text-xs text-sky-600 dark:text-sky-400">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Synthesizing answer with {activeModelSpec.label}...
+                  </p>
+                )}
+
+                {synthesizedAnswer && (
+                  <div className="rounded-xl border border-emerald-500/30 bg-emerald-50/70 p-3 text-xs dark:bg-emerald-950/25">
+                    <div className="mb-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                      On-Device Answer ({activeModelSpec.label})
+                    </div>
+                    <FormattedSummary text={synthesizedAnswer} />
+                  </div>
+                )}
 
                 {searchHits && searchHits.length === 0 && (
                   <p className="text-xs text-slate-500">No matching passages found.</p>
@@ -807,11 +1077,22 @@ export function AiToolsPanel({ files }: ToolPanelProps) {
         )}
 
         {activeTab === 'models' && (
-          <div className="mt-4 space-y-3">
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Document text never leaves your device. Optional model downloads fetch read-only
-              weights strictly when you tap Download, and stay completely unloaded by default.
-            </p>
+          <div className="mt-4 space-y-4">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-[11px] text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
+              <span className="font-semibold text-slate-900 dark:text-slate-100">
+                Detected Hardware:
+              </span>{' '}
+              Backend <strong>{deviceCaps?.recommendedBackend.toUpperCase() ?? 'WASM'}</strong> •{' '}
+              {deviceCaps?.totalRamGb !== null && deviceCaps?.totalRamGb !== undefined
+                ? `RAM: ~${deviceCaps.totalRamGb} GB`
+                : 'RAM: unverified by browser'}{' '}
+              • {deviceCaps?.cpuCores ?? 2} CPU threads
+              {deviceCaps?.storageAvailableMb !== null &&
+              deviceCaps?.storageAvailableMb !== undefined
+                ? ` • Free storage: ${deviceCaps.storageAvailableMb} MB`
+                : ''}
+              {deviceCaps?.isMobile ? ' • Mobile' : ' • Desktop'}
+            </div>
 
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
               {(
@@ -819,12 +1100,12 @@ export function AiToolsPanel({ files }: ToolPanelProps) {
                   [
                     'auto',
                     'Auto (Recommended)',
-                    'Uses built-in summarizer if ready, else instant 0 MB local engine.',
+                    'Uses built-in summarizer if ready, else Instant Offline Engine.',
                   ],
                   [
                     'local-extractive',
                     'Instant Offline (0 MB)',
-                    'Fastest on older devices. TF-IDF + TextRank + MMR.',
+                    'Works on every device. Structure-aware + TF-IDF/TextRank.',
                   ],
                   [
                     'browser-builtin',
@@ -849,99 +1130,186 @@ export function AiToolsPanel({ files }: ToolPanelProps) {
               ))}
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-xs font-bold">{LOCAL_MODEL_LABEL}</h3>
-                    <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold dark:bg-slate-800">
-                      Optional • ~{LOCAL_MODEL_APPROX_MB} MB
-                    </span>
-                    {modelStatus?.downloaded && (
-                      <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
-                        Cached Offline
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                    Backend:{' '}
-                    <strong>{deviceCaps?.recommendedBackend.toUpperCase() ?? 'WASM'}</strong>
-                    {deviceCaps?.deviceMemoryGb ? ` • RAM: ${deviceCaps.deviceMemoryGb} GB` : ''}
-                    {deviceCaps?.cpuCores ? ` • ${deviceCaps.cpuCores} CPU threads` : ''}
-                    {deviceCaps?.storageAvailableMb !== null &&
-                    deviceCaps?.storageAvailableMb !== undefined
-                      ? ` • Free storage: ${deviceCaps.storageAvailableMb} MB`
-                      : ''}
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  {modelStatus?.downloaded ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => setEnginePreference('downloaded-model')}
-                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
-                          enginePreference === 'downloaded-model'
-                            ? 'bg-emerald-600 text-white'
-                            : 'border border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-900'
-                        }`}
-                      >
-                        {enginePreference === 'downloaded-model' ? 'Selected' : 'Use Model'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleDeleteModel()}
-                        className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        Delete Cache
-                      </button>
-                    </>
-                  ) : downloadingModel ? (
-                    <button
-                      type="button"
-                      onClick={() => abortRef.current?.abort()}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                      Cancel
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => void handleDownloadModel()}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-700"
-                    >
-                      <Download className="h-3.5 w-3.5" />
-                      Download Model
-                    </button>
-                  )}
-                </div>
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Optional On-Device Models (Strict Hardware Eligibility Applied)
+                </h3>
               </div>
 
-              {deviceCaps?.lowMemoryWarning && !modelStatus?.downloaded && (
-                <p className="mt-2.5 flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-[11px] text-amber-800 dark:text-amber-200">
-                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                  Low RAM or storage detected — the Instant Offline (0 MB) engine is strongly
-                  recommended on this device.
-                </p>
-              )}
+              {LOCAL_MODEL_CATALOG.map((spec) => {
+                const eligibility = catalogState?.eligibilityByModel[spec.id];
+                const status = catalogState?.downloadedByModel[spec.id];
+                const isBlocked = eligibility?.tier === 'blocked';
+                const isMarginal = eligibility?.tier === 'marginal';
+                const overrideAccepted = Boolean(marginalOverrideByModel[spec.id]);
+                const isDownloadingThis = downloadingModelId === spec.id;
+                const isOtherDownloading =
+                  downloadingModelId !== null && downloadingModelId !== spec.id;
+                const isSelected =
+                  enginePreference === 'downloaded-model' && selectedModelId === spec.id;
 
-              {downloadingModel && (
-                <div className="mt-3 space-y-1">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span>{downloadStatus}</span>
-                    <span>{downloadProgress}%</span>
+                return (
+                  <div
+                    key={spec.id}
+                    className={`rounded-xl border p-4 transition ${
+                      isBlocked
+                        ? 'border-slate-200 bg-slate-100/70 opacity-85 dark:border-slate-800 dark:bg-slate-950/60'
+                        : isSelected
+                          ? 'border-emerald-500/60 bg-emerald-500/5 dark:bg-emerald-950/15'
+                          : 'border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                            {spec.label}
+                          </h4>
+                          <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold dark:bg-slate-800">
+                            {spec.badge}
+                          </span>
+                          <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold dark:bg-slate-800">
+                            ~{eligibility?.expectedDownloadMb ?? spec.approxMb} MB (
+                            {eligibility?.selectedDtype ?? 'q8'})
+                          </span>
+                          {status?.downloaded && !isBlocked && (
+                            <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                              Cached Offline
+                            </span>
+                          )}
+                          {isBlocked && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-semibold text-rose-700 dark:text-rose-300">
+                              <Lock className="h-3 w-3" />
+                              Device Ineligible
+                            </span>
+                          )}
+                          {isMarginal && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
+                              <AlertTriangle className="h-3 w-3" />
+                              Below Recommended Specs
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                          {spec.description} ({spec.capabilitiesNote})
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {isBlocked ? (
+                          <button
+                            type="button"
+                            disabled
+                            className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-500"
+                          >
+                            <Lock className="h-3.5 w-3.5" />
+                            Locked
+                          </button>
+                        ) : status?.downloaded ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleSelectModel(spec.id)}
+                              disabled={isMarginal && !overrideAccepted}
+                              className={`rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-50 ${
+                                isSelected
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'border border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-900'
+                              }`}
+                            >
+                              {isSelected ? 'Selected' : 'Use Model'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteModel(spec.id)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              Delete Cache
+                            </button>
+                          </>
+                        ) : isDownloadingThis ? (
+                          <button
+                            type="button"
+                            onClick={() => abortRef.current?.abort()}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                            Cancel
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={isOtherDownloading || (isMarginal && !overrideAccepted)}
+                            onClick={() => void handleDownloadModel(spec.id)}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                            Download Model
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {isBlocked && eligibility && (
+                      <div className="mt-2.5 rounded-lg border border-rose-500/25 bg-rose-500/5 px-3 py-2 text-[11px] text-rose-800 dark:text-rose-200">
+                        <p className="font-semibold">
+                          Cannot download or override on this device — Instant Offline (0 MB) stays
+                          active:
+                        </p>
+                        <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                          {eligibility.reasons.map((r) => (
+                            <li key={r}>{r}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {isMarginal && eligibility && (
+                      <div className="mt-2.5 space-y-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-900 dark:text-amber-200">
+                        <ul className="list-disc space-y-0.5 pl-4">
+                          {eligibility.reasons.map((r) => (
+                            <li key={r}>{r}</li>
+                          ))}
+                        </ul>
+                        <label className="flex cursor-pointer items-center gap-2 font-medium">
+                          <input
+                            type="checkbox"
+                            checked={overrideAccepted}
+                            onChange={(e) =>
+                              setMarginalOverrideByModel((prev) => ({
+                                ...prev,
+                                [spec.id]: e.target.checked,
+                              }))
+                            }
+                            className="h-3.5 w-3.5 rounded accent-amber-600"
+                          />
+                          <span>
+                            I understand this may run slowly on my hardware — allow download &amp;
+                            execution anyway
+                          </span>
+                        </label>
+                      </div>
+                    )}
+
+                    {isDownloadingThis && (
+                      <div className="mt-3 space-y-1">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span>{downloadStatus}</span>
+                          <span className="font-semibold tabular-nums">{downloadProgress}%</span>
+                        </div>
+                        <div className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                          <div
+                            className="h-full rounded-full bg-sky-600 transition-all duration-150"
+                            style={{ width: `${Math.max(4, downloadProgress)}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
                   </div>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-                    <div
-                      className="h-full rounded-full bg-sky-600 transition-all"
-                      style={{ width: `${Math.max(4, downloadProgress)}%` }}
-                    />
-                  </div>
-                </div>
-              )}
+                );
+              })}
             </div>
           </div>
         )}

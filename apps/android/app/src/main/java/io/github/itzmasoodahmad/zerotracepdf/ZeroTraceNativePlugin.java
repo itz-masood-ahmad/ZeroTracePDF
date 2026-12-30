@@ -1,6 +1,7 @@
 package io.github.itzmasoodahmad.zerotracepdf;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.content.ClipData;
 import android.content.ComponentName;
 import android.content.Context;
@@ -11,6 +12,8 @@ import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Environment;
+import android.os.StatFs;
 import android.print.PrintAttributes;
 import android.print.PrintManager;
 import android.provider.MediaStore;
@@ -70,6 +73,38 @@ public class ZeroTraceNativePlugin extends Plugin {
         JSObject ret = new JSObject();
         ret.put("downloaded", modelFile.exists() && modelFile.length() > 0);
         ret.put("sizeBytes", modelFile.exists() ? modelFile.length() : 0L);
+        call.resolve(ret);
+    }
+
+    /**
+     * Reports real device RAM, low-memory state, and free internal storage to gate heavy on-device models.
+     */
+    @PluginMethod
+    public void getDeviceHardwareInfo(PluginCall call) {
+        Activity activity = getActivity();
+        if (activity == null) {
+            call.reject("Activity unavailable.");
+            return;
+        }
+        JSObject ret = new JSObject();
+        try {
+            ActivityManager am = (ActivityManager) activity.getSystemService(Context.ACTIVITY_SERVICE);
+            if (am != null) {
+                ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+                am.getMemoryInfo(mi);
+                ret.put("totalMemoryMb", (double) mi.totalMem / (1024.0 * 1024.0));
+                ret.put("availableMemoryMb", (double) mi.availMem / (1024.0 * 1024.0));
+                ret.put("lowMemory", mi.lowMemory);
+                ret.put("isLowRamDevice", am.isLowRamDevice());
+            }
+            StatFs statFs = new StatFs(activity.getFilesDir().getAbsolutePath());
+            ret.put("freeStorageMb", (double) statFs.getAvailableBytes() / (1024.0 * 1024.0));
+        } catch (Exception ex) {
+            StatFs fallbackStat = new StatFs(Environment.getDataDirectory().getAbsolutePath());
+            ret.put("freeStorageMb", (double) fallbackStat.getAvailableBytes() / (1024.0 * 1024.0));
+        }
+        ret.put("cpuCores", Runtime.getRuntime().availableProcessors());
+        ret.put("sdkInt", Build.VERSION.SDK_INT);
         call.resolve(ret);
     }
 
